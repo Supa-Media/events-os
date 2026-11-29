@@ -42,6 +42,27 @@ export {
   type GiftCodeLine,
 } from "@events-os/shared";
 
+/**
+ * Where to send a backer's code: the donor's own email, else the email of the
+ * roster person the donor is linked to (`donors.personId`), else that person's
+ * sign-in account email. A donor entered by hand often has no email of its
+ * own while the linked person does, and they shouldn't be stuck for it.
+ */
+export async function backerEmailFor(
+  ctx: QueryCtx,
+  donor: Doc<"donors">,
+): Promise<string | null> {
+  if (donor.email) return normalizePortalEmail(donor.email);
+  if (!donor.personId) return null;
+  const person = await ctx.db.get(donor.personId);
+  if (person?.email) return normalizePortalEmail(person.email);
+  if (person?.userId) {
+    const user = await ctx.db.get(person.userId);
+    if (user?.email) return normalizePortalEmail(user.email);
+  }
+  return null;
+}
+
 /** The code this person already holds, if any. */
 export async function giftCodeForEmail(
   ctx: QueryCtx,
@@ -103,10 +124,12 @@ export async function giveGiftForFirstPaidMonth(
 ): Promise<void> {
   if (pledge.amountCents < BACKER_UNIT_CENTS) return;
   const donor = await ctx.db.get(pledge.donorId);
-  if (!donor?.email) return;
+  if (!donor) return;
+  const email = await backerEmailFor(ctx, donor);
+  if (!email) return;
   await assignBackerGift(
     ctx,
-    { email: donor.email, donorId: donor._id },
+    { email, donorId: donor._id },
     { emailDelayMs: GIFT_EMAIL_GRACE_MS },
   );
 }
@@ -139,7 +162,7 @@ export interface BlockedBacker {
  * leaving some out.
  *
  * A current backer: an ACTIVE pledge at or above the backer unit. Waiting also
- * needs a donor email and — for a Stripe pledge — at least one paid month on
+ * needs an email (`backerEmailFor`: the donor's, or its linked person's) and — for a Stripe pledge — at least one paid month on
  * the ledger (the same "first payment" rule as the live path; an imported
  * pledge was paid somewhere else and counts as it stands). One row per person:
  * keyed on email, or on the donor when there is no email.
@@ -167,7 +190,7 @@ export async function listBackersWithoutGift(
       if (pledge.amountCents < BACKER_UNIT_CENTS) continue;
       const donor = await ctx.db.get(pledge.donorId);
       if (!donor) continue;
-      const email = donor.email ? normalizePortalEmail(donor.email) : "";
+      const email = (await backerEmailFor(ctx, donor)) ?? "";
       if (!email) {
         blocked.set(`donor:${donor._id}`, {
           donorId: donor._id,

@@ -383,6 +383,43 @@ describe("every current backer is accounted for", () => {
     ]);
   });
 
+  test("a donor with no email uses the email of the roster person it's linked to", async () => {
+    const t = newT();
+    const s = await setupChapter(t, { email: SUPERUSER });
+    await run(s.t, async (ctx) => {
+      const personId = await ctx.db.insert("people", {
+        chapterId: s.chapterId,
+        name: "Segun Linked",
+        email: "Segun@Example.com",
+        isTeamMember: false,
+        createdAt: Date.now(),
+      });
+      const donorId = await ctx.db.insert("donors", {
+        scope: s.chapterId,
+        kind: "individual",
+        name: "Segun Linked",
+        personId,
+        status: "active",
+        lifetimeCents: 5000,
+        giftCount: 1,
+        source: "manual",
+        createdAt: Date.now(),
+      });
+      await ctx.db.insert("pledges", {
+        donorId,
+        scope: s.chapterId,
+        amountCents: 5000,
+        status: "active",
+        origin: "imported",
+        startedAt: Date.now(),
+        createdAt: Date.now(),
+      });
+    });
+    const summary = await s.as.query(api.backerGifts.giftCodeSummary, {});
+    expect(summary.waiting.map((w) => w.email)).toEqual(["segun@example.com"]);
+    expect(summary.blocked).toEqual([]);
+  });
+
   test("someone paid in one city and unpaid in another is waiting, not blocked", async () => {
     const t = newT();
     const s = await setupChapter(t, { email: SUPERUSER });
