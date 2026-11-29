@@ -527,12 +527,18 @@ export const portalPayload = internalQuery({
           .withIndex("by_chapter_date", (q) =>
             q.eq("chapterId", homeChapterId).gte("eventDate", now),
           )
-          .take(10);
-        upcoming = events.slice(0, 3).map((e) => ({
-          name: e.name,
-          startsAt: e.eventDate,
-          venue: e.location ?? null,
-        }));
+          .take(30);
+        // The Academy's training sandbox events and cancelled events are not
+        // something a backer should be invited to — same rule the public feed
+        // applies (`lib/upcomingEvents.ts`). Filter BEFORE the cap of 3.
+        upcoming = events
+          .filter((e) => !e.isTraining && e.status !== "cancelled")
+          .slice(0, 3)
+          .map((e) => ({
+            name: e.name,
+            startsAt: e.eventDate,
+            venue: e.location ?? null,
+          }));
       }
     }
 
