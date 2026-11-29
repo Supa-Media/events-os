@@ -5,7 +5,7 @@ import { chapters, userProfiles, userChapters } from "./schema/chapters";
 import { accessAllowlist } from "./schema/accessAllowlist";
 import { codingChaseFollowUps } from "./schema/chaseFollowUps";
 import { backerMilestones } from "./schema/backerMilestones";
-import { backerGiftCodes } from "./schema/backerGifts";
+import { backerGiftCodes, backerGiftSettings } from "./schema/backerGifts";
 import {
   backerPortalCodes,
   backerPortalSessions,
@@ -487,6 +487,7 @@ const schema = defineSchema({
   // one handed to each backer on their first paid month. See
   // `schema/backerGifts.ts` + `backerGifts.ts`.
   backerGiftCodes,
+  backerGiftSettings,
 
   // Giving Platform (F-6, P1) — the development team's donor CRM: `donors`
   // (chapter/central-scoped relationship records) + `gifts` (giving history,

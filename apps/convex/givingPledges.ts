@@ -71,7 +71,11 @@ import { territoryForChapter } from "./territories";
 import { requireUserId } from "./lib/context";
 import { writePledgeEvent, GIVING_AUDIT_READ_CAP } from "./lib/givingAudit";
 import { auditCents } from "./lib/giftAudit";
-import { giveGiftForFirstPaidMonth } from "./lib/backerGifts";
+import {
+  getGiftShopUrl,
+  giftCodeForEmail,
+  giveGiftForFirstPaidMonth,
+} from "./lib/backerGifts";
 
 const STRIPE_API = "https://api.stripe.com/v1";
 
@@ -219,6 +223,17 @@ export const getBackerWelcomePayload = internalQuery({
       chapterName: v.union(v.string(), v.null()),
       territorySlug: v.union(v.string(), v.null()),
       isBacker: v.boolean(),
+      // The backer's gift code when it exists and hasn't been emailed yet
+      // (`lib/backerGifts.ts`) — the welcome carries it. Null otherwise.
+      gift: v.union(
+        v.null(),
+        v.object({
+          codeId: v.id("backerGiftCodes"),
+          code: v.string(),
+          shippingCode: v.union(v.string(), v.null()),
+          shopUrl: v.union(v.string(), v.null()),
+        }),
+      ),
     }),
   ),
   handler: async (ctx, { pledgeId }) => {
@@ -250,9 +265,22 @@ export const getBackerWelcomePayload = internalQuery({
       // floor is $50. Telling a $10/month giver they're "a backer of Brooklyn"
       // is a promise about a public count they don't appear in.
       isBacker: pledge.amountCents >= BACKER_UNIT_CENTS,
+      gift: await unsentGift(ctx, donor.email),
     };
   },
 });
+
+/** The donor's gift code, only while it's still unsent. */
+async function unsentGift(ctx: QueryCtx, email: string) {
+  const row = await giftCodeForEmail(ctx, email);
+  if (!row || row.emailedAt !== undefined) return null;
+  return {
+    codeId: row._id,
+    code: row.code,
+    shippingCode: row.shippingCode ?? null,
+    shopUrl: await getGiftShopUrl(ctx),
+  };
+}
 
 /**
  * Tell a backer their card was declined — rung one of the dunning ladder.
@@ -302,7 +330,26 @@ export const sendBackerWelcomeEmail = internalAction({
       { pledgeId },
     );
     if (!payload) return null;
+    // THE GIFT CODE RIDES IN THE WELCOME when it's ready by now. Claimed
+    // first, the same claim the separate gift email uses, so whichever sends
+    // first carries it and the other stays quiet (`lib/backerGifts.ts`,
+    // `GIFT_EMAIL_GRACE_MS`).
+    let gift: { code: string; shippingCode: string | null; shopUrl: string | null } | null =
+      null;
+    if (payload.gift) {
+      const claimed = await ctx.runMutation(internal.backerGifts.claimGiftEmail, {
+        codeId: payload.gift.codeId,
+      });
+      if (claimed) {
+        gift = {
+          code: payload.gift.code,
+          shippingCode: payload.gift.shippingCode,
+          shopUrl: payload.gift.shopUrl,
+        };
+      }
+    }
     const { subject, html } = renderBackerWelcomeEmail({
+      gift,
       name: payload.name,
       monthlyCents: payload.monthlyCents,
       chapterName: payload.chapterName,

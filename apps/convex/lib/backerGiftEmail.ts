@@ -26,34 +26,55 @@ export interface BackerGiftEmailPayload {
   code: string;
   /** A separate shipping code, when Shopify needs one. */
   shippingCode: string | null;
-  /** The store, when `BACKER_GIFT_SHOP_URL` is configured. */
+  /** The store link set on the desk's Gift codes screen, or null. */
   shopUrl: string | null;
   portalUrl: string;
 }
 
-/** The store link backers are sent to, or null while it isn't configured. */
-export function backerGiftShopUrl(): string | null {
-  const url = process.env.BACKER_GIFT_SHOP_URL?.trim();
-  return url ? url : null;
+export interface GiftBlock {
+  code: string;
+  shippingCode: string | null;
+  shopUrl: string | null;
+}
+
+/** The code(s) in a panel plus the store button — shared by the gift email
+ *  and the welcome email, so the two can't describe the gift differently. */
+export function giftCodeBlock(gift: GiftBlock): string {
+  const codes = gift.shippingCode
+    ? emailParagraph(
+        `Your gift code: ${emailCode(esc(gift.code), { size: 22 })}<br>` +
+          `Your shipping code: ${emailCode(esc(gift.shippingCode), { size: 22 })}`,
+        { margin: "0" },
+      )
+    : emailParagraph(emailCode(esc(gift.code), { letterSpacing: "2px" }), {
+        margin: "0",
+      });
+  return [
+    emailPanel(codes, { margin: "0 0 20px" }),
+    gift.shopUrl ? emailButton(gift.shopUrl, "Choose your item") : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** One line on what the gift is and how to use it. */
+export function giftHowTo(gift: GiftBlock): string {
+  return (
+    "Pick one free item from our store, and we'll cover shipping up to $10. " +
+    (gift.shippingCode ? "Enter both codes at checkout." : "Enter it at checkout.") +
+    " It works once."
+  );
 }
 
 export function renderBackerGiftEmail(payload: BackerGiftEmailPayload): {
   subject: string;
   html: string;
 } {
-  const codes = payload.shippingCode
-    ? emailParagraph(
-        `Your gift code: ${emailCode(esc(payload.code), { size: 22 })}<br>` +
-          `Your shipping code: ${emailCode(esc(payload.shippingCode), { size: 22 })}`,
-        { margin: "0" },
-      )
-    : emailParagraph(emailCode(esc(payload.code), { letterSpacing: "2px" }), {
-        margin: "0",
-      });
-  const howTo = payload.shippingCode
-    ? "Enter both codes at checkout."
-    : "Enter it at checkout.";
-
+  const gift: GiftBlock = {
+    code: payload.code,
+    shippingCode: payload.shippingCode,
+    shopUrl: payload.shopUrl,
+  };
   return {
     subject: "A thank-you gift for backing Public Worship",
     html: emailShell(
@@ -61,14 +82,13 @@ export function renderBackerGiftEmail(payload: BackerGiftEmailPayload): {
         emailHeading(`${esc(payload.firstName)}, this one's on us.`, { size: 26 }),
         emailParagraph(
           "Backing this work every month is a big deal, and we wanted to say thank you with something you can hold. " +
-            `Pick one free item from our store, and we'll cover shipping up to $10. ${howTo}`,
+            giftHowTo(gift),
           { margin: "0 0 16px" },
         ),
-        emailPanel(codes, { margin: "0 0 20px" }),
-        payload.shopUrl ? emailButton(payload.shopUrl, "Choose your item") : "",
+        giftCodeBlock(gift),
         emailRule(),
         emailParagraph(
-          `The code works once, so keep this email. It's also on your backer page: <a href="${esc(payload.portalUrl)}">${esc(payload.portalUrl)}</a>`,
+          `Keep this email. The code is also on your backer page: <a href="${esc(payload.portalUrl)}">${esc(payload.portalUrl)}</a>`,
           { size: 12, margin: "0" },
         ),
       ]

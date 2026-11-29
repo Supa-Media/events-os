@@ -27,6 +27,14 @@ import { normalizePortalEmail } from "./backerAccess";
 export const MAX_IMPORT_CODES = 500;
 /** Below this many unassigned codes, the desk is told to make more. */
 export const GIFT_POOL_LOW_WATER = 10;
+/**
+ * How long the live path holds the separate gift email. The welcome email,
+ * scheduled in the same moment, carries the code when it's ready and claims
+ * it; the gift email then finds it already sent and stays quiet. It only goes
+ * out when the welcome left before the code existed (checkout ahead of the
+ * first payment).
+ */
+export const GIFT_EMAIL_GRACE_MS = 5 * 60_000;
 /** Bound on the desk-facing scans (pool size, waiting backers). */
 const SCAN_LIMIT = 1000;
 
@@ -100,6 +108,7 @@ export async function giftCodeForEmail(
 export async function assignBackerGift(
   ctx: MutationCtx,
   args: { email: string; donorId: Id<"donors"> },
+  opts: { emailDelayMs?: number } = {},
 ): Promise<{ codeId: Id<"backerGiftCodes">; fresh: boolean } | null> {
   const email = normalizePortalEmail(args.email);
   if (!email) return null;
@@ -117,9 +126,11 @@ export async function assignBackerGift(
     assignedEmail: email,
     assignedDonorId: args.donorId,
   });
-  await ctx.scheduler.runAfter(0, internal.backerGifts.sendBackerGiftEmail, {
-    codeId: next._id,
-  });
+  await ctx.scheduler.runAfter(
+    opts.emailDelayMs ?? 0,
+    internal.backerGifts.sendBackerGiftEmail,
+    { codeId: next._id },
+  );
   return { codeId: next._id, fresh: true };
 }
 
@@ -133,7 +144,17 @@ export async function giveGiftForFirstPaidMonth(
   if (pledge.amountCents < BACKER_UNIT_CENTS) return;
   const donor = await ctx.db.get(pledge.donorId);
   if (!donor?.email) return;
-  await assignBackerGift(ctx, { email: donor.email, donorId: donor._id });
+  await assignBackerGift(
+    ctx,
+    { email: donor.email, donorId: donor._id },
+    { emailDelayMs: GIFT_EMAIL_GRACE_MS },
+  );
+}
+
+/** The store link backers are sent to, or null while the desk hasn't set it. */
+export async function getGiftShopUrl(ctx: QueryCtx): Promise<string | null> {
+  const row = await ctx.db.query("backerGiftSettings").first();
+  return row?.shopUrl ?? null;
 }
 
 export interface WaitingBacker {
