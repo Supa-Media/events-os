@@ -2350,3 +2350,6 @@ export * from "./marketingDesigns";
 export * from "./blogMarkdown";
 export * from "./marketingBlog";
 export * from "./goals";
+
+// Backer gift codes — parsing the Shopify code list the desk pastes in.
+export * from "./backerGifts";
