@@ -920,6 +920,11 @@
  * match the shorter text (about 200 words a minute plus a minute for the
  * quiz, never raised); capstones kept theirs because their time is the
  * sandbox, not the reading.
+ *
+ * Backer thank-you gift (2026-11-29): `dev-backer-gift` (2 min, 3-quiz)
+ * inserted into the-backer-model course after `dev-backer-portal`. Every
+ * backer gets a one-time Shopify code for a free item on their first paid
+ * month, and the desk keeps the code pool full. Sections after it renumber.
  */
 import { describe, expect, test } from "vitest";
 import { ACADEMY_COURSES, ACADEMY_SECTIONS } from "./academy";
@@ -1040,6 +1045,7 @@ const EXPECTED_SECTION_SLUGS: string[] = [
   "dev-backer-floor-and-ladder",
   "dev-backer-lifecycle",
   "dev-backer-portal",
+  "dev-backer-gift",
   "dev-givebutter-migration",
   "dev-sponsor-packages",
   "dev-sponsorship-pipeline",
@@ -1934,6 +1940,14 @@ const EXPECTED_SECTIONS: {
     capstoneKind: null,
   },
   {
+    slug: "dev-backer-gift",
+    title: "The backer thank-you gift",
+    minutes: 2,
+    quizLength: 3,
+    optional: false,
+    capstoneKind: null,
+  },
+  {
     slug: "dev-givebutter-migration",
     title: "The Givebutter migration: history in, recurring gifts re-signed",
     minutes: 3,
@@ -2230,6 +2244,7 @@ const EXPECTED_COURSES: {
       "dev-backer-floor-and-ladder",
       "dev-backer-lifecycle",
       "dev-backer-portal",
+      "dev-backer-gift",
       "dev-givebutter-migration",
     ],
   },

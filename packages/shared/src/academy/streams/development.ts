@@ -1049,6 +1049,69 @@ export const DEVELOPMENT_SECTIONS: Omit<AcademySection, "order">[] = [
     ],
   },
 
+  // ── 91b · The backer model: the thank-you gift ─────────────────────────
+  {
+    slug: "dev-backer-gift",
+    title: "The backer thank-you gift",
+    subtitle: "One free-item code per backer, and the pool the desk keeps full",
+    minutes: 2,
+    blocks: [
+      {
+        kind: "p",
+        text: "Every backer gets a one-time code for a free item from our store, with shipping covered up to $10. It's emailed to them and sits on their backer page.",
+      },
+      {
+        kind: "rule",
+        title: "It's earned on the first paid month",
+        text: "Signing up isn't enough. The code goes out when their first $50 month is actually paid. One code per person, ever, even if they back two cities.",
+      },
+      {
+        kind: "rule",
+        title: "The desk keeps the pool full",
+        text: "The codes are made in Shopify and loaded at Giving → Backers → Gift codes. The screen warns when fewer than 10 are left. Anyone who became a backer while the pool was empty shows as waiting, and \"Give codes\" emails theirs.",
+      },
+      {
+        kind: "reveal",
+        prompt:
+          "A backer says their gift code never arrived. Where do you look?",
+        answer:
+          "Giving → Backers → Gift codes. If their email is listed under Given, the code is there and is also on their backer page. If they're under Waiting, the pool was empty or their first month hasn't been paid; load codes and press \"Give codes\".",
+      },
+    ],
+    quiz: [
+      {
+        prompt: "When does a new backer get their gift code?",
+        options: [
+          "The moment they open the sign-up page",
+          "When their first $50 month is actually paid",
+          "After a year of backing",
+          "Only if they ask for it",
+        ],
+        answerIndex: 1,
+        explanation:
+          "The code is a free item, so it waits for money. Checkout alone isn't enough.",
+      },
+      {
+        prompt: "The pool ran out last week and two people became backers. What happens now?",
+        options: [
+          "They never get a code",
+          "They show as waiting; load new codes, then press \"Give codes\" and theirs are emailed",
+          "They get two codes each to make up for it",
+          "They have to sign up again",
+        ],
+        answerIndex: 1,
+        explanation:
+          "Nobody is skipped. Waiting backers are picked up the next time the desk hands codes out.",
+      },
+      {
+        prompt: "Someone backs both Brooklyn and Denver. How many gift codes do they get?",
+        options: ["One", "Two", "One per month", "None"],
+        answerIndex: 0,
+        explanation: "One per person, keyed on their email.",
+      },
+    ],
+  },
+
   // ── 92 · The backer model: the Givebutter migration ─────────────────────
   {
     slug: "dev-givebutter-migration",
@@ -1718,6 +1781,7 @@ export const DEVELOPMENT_COURSES: Course[] = [
       "dev-backer-floor-and-ladder",
       "dev-backer-lifecycle",
       "dev-backer-portal",
+      "dev-backer-gift",
       "dev-givebutter-migration",
     ],
   },

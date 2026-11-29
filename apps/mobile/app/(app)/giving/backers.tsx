@@ -73,6 +73,7 @@ import {
 import { colors } from "../../../lib/theme";
 import { alertError } from "../../../lib/errors";
 import { useGivingScope } from "../../../lib/useGivingScope";
+import { BackerGiftCodesModal } from "../../../components/giving/BackerGiftCodesModal";
 import {
   nextSortState,
   sortRows,
@@ -167,6 +168,10 @@ function BackersBody({
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortState>({ key: "since", direction: "desc" });
   const [detailPledge, setDetailPledge] = useState<PledgeRow | null>(null);
+  // The backer thank-you gift codes (`backerGifts.ts`) are one org-wide pool,
+  // so the affordance shows at the central lens for a manager only; the
+  // server re-checks regardless.
+  const [giftCodesOpen, setGiftCodesOpen] = useState(false);
   const pledges = useQuery(api.givingPledges.listPledges, { scope }) as
     | PledgeRow[]
     | undefined;
@@ -248,7 +253,19 @@ function BackersBody({
             <Stat label="Active pledges" value={String(groups.activeCount)} />
             <Stat label="Monthly recurring" value={formatCents(groups.monthlyCents)} />
           </View>
+          {canManage && scope === "central" ? (
+            <Button
+              title="Gift codes"
+              icon="gift"
+              size="sm"
+              variant="secondary"
+              onPress={() => setGiftCodesOpen(true)}
+            />
+          ) : null}
         </View>
+        {giftCodesOpen ? (
+          <BackerGiftCodesModal onClose={() => setGiftCodesOpen(false)} />
+        ) : null}
 
         <View className="mb-4 min-w-[160px]">
           <TextField
