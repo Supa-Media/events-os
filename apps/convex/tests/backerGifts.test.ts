@@ -4,6 +4,7 @@ import { newT, run, setupChapter, type ChapterSetup } from "./setup.helpers";
 import type { Id } from "../_generated/dataModel";
 import { parseGiftCodeLines } from "../lib/backerGifts";
 import { renderBackerGiftEmail } from "../lib/backerGiftEmail";
+import { renderBackerWelcomeEmail } from "../lib/backerWelcomeEmail";
 import { hashSessionToken } from "../lib/backerAccess";
 
 /**
@@ -273,5 +274,92 @@ describe("the portal shows a backer their own code", () => {
       token: "tok_ada",
     });
     expect(view.gift?.code).toBe("PWB-AAAA-1111");
+  });
+});
+
+describe("the store link is a desk setting", () => {
+  test("only an https link is accepted; an empty string clears it", async () => {
+    const t = newT();
+    const s = await setupChapter(t, { email: SUPERUSER });
+    await expect(
+      s.as.mutation(api.backerGifts.setGiftShopUrl, { shopUrl: "http://shop.example.com" }),
+    ).rejects.toThrow(/https/);
+    await s.as.mutation(api.backerGifts.setGiftShopUrl, {
+      shopUrl: " https://shop.example.com ",
+    });
+    expect((await s.as.query(api.backerGifts.giftCodeSummary, {})).shopUrl).toBe(
+      "https://shop.example.com",
+    );
+    await s.as.mutation(api.backerGifts.setGiftShopUrl, { shopUrl: "" });
+    expect((await s.as.query(api.backerGifts.giftCodeSummary, {})).shopUrl).toBeNull();
+  });
+
+  test("a non-admin can't change it", async () => {
+    const t = newT();
+    const s = await setupChapter(t);
+    await expect(
+      s.as.mutation(api.backerGifts.setGiftShopUrl, { shopUrl: "https://shop.example.com" }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("the welcome email carries the code", () => {
+  test("the welcome claims the code, so the separate gift email stays quiet", async () => {
+    const t = newT();
+    const s = await setupChapter(t);
+    await seedCodes(s, ["PWB-AAAA-1111"]);
+    const pledgeId = await stripeBacker(s, "ada@example.com", 5000, 1);
+
+    const payload = await t.query(internal.givingPledges.getBackerWelcomePayload, {
+      pledgeId,
+    });
+    expect(payload?.gift?.code).toBe("PWB-AAAA-1111");
+
+    await t.action(internal.givingPledges.sendBackerWelcomeEmail, { pledgeId });
+    const [row] = await codeRows(s);
+    expect(row.emailedAt).toBeGreaterThan(0);
+    const stamped = row.emailedAt;
+
+    // The held gift email finds it already sent.
+    await t.action(internal.backerGifts.sendBackerGiftEmail, { codeId: row._id });
+    expect((await codeRows(s))[0].emailedAt).toBe(stamped);
+    // And a later welcome payload no longer offers it.
+    const after = await t.query(internal.givingPledges.getBackerWelcomePayload, {
+      pledgeId,
+    });
+    expect(after?.gift).toBeNull();
+  });
+
+  test("the live path holds the gift email so the welcome can go first", async () => {
+    const t = newT();
+    const s = await setupChapter(t);
+    await seedCodes(s, ["PWB-AAAA-1111"]);
+    const before = Date.now();
+    await stripeBacker(s, "ada@example.com", 5000, 1);
+    const jobs = await run(s.t, (ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect(),
+    );
+    const gift = jobs.find((j) => j.name.endsWith("sendBackerGiftEmail"));
+    expect(gift?.scheduledTime).toBeGreaterThanOrEqual(before + 4 * 60_000);
+  });
+
+  test("the welcome copy shows the code only when there is one", () => {
+    const base = {
+      name: "Ada",
+      monthlyCents: 5000,
+      chapterName: "New York",
+      isBacker: true,
+      givePageUrl: null,
+      portalUrl: "https://publicworship.life/backer",
+    };
+    const withGift = renderBackerWelcomeEmail({
+      ...base,
+      gift: { code: "PWB-AAAA-1111", shippingCode: null, shopUrl: "https://shop.example.com" },
+    });
+    expect(withGift.html).toContain("A thank-you gift");
+    expect(withGift.html).toContain("PWB-AAAA-1111");
+    expect(withGift.html).toContain("https://shop.example.com");
+    const without = renderBackerWelcomeEmail(base);
+    expect(without.html).not.toContain("A thank-you gift");
   });
 });

@@ -3,9 +3,10 @@
  * a pool of one-time Shopify codes (one free item, shipping up to $10), one
  * handed to each backer on their first paid month.
  *
- * Three things here: how many codes are left, who is waiting for one (current
- * backers who never had one, or who arrived while the pool was empty), and a
- * box to paste a new batch from Shopify. "Give codes" emails every waiting
+ * Four things here: the store link the email and portal send backers to, how
+ * many codes are left, who is waiting for one (current backers who never had
+ * one, or who arrived while the pool was empty), and a box to paste a new
+ * batch from Shopify. "Give codes" emails every waiting
  * backer their code, so it asks first. Every call re-checks the gate
  * server-side (`backerGifts.ts`, `requirePortalAdmin`).
  */
@@ -33,8 +34,12 @@ export function BackerGiftCodesModal({ onClose }: { onClose: () => void }) {
   const summary = useQuery(api.backerGifts.giftCodeSummary, {});
   const importCodes = useMutation(api.backerGifts.importGiftCodes);
   const giveCodes = useMutation(api.backerGifts.giveCodesToWaitingBackers);
+  const setShopUrl = useMutation(api.backerGifts.setGiftShopUrl);
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState<"import" | "give" | null>(null);
+  // Seeded from the loaded summary once, so a refetch never clobbers typing.
+  const [shopUrl, setShopUrlDraft] = useState<string | null>(null);
+  if (shopUrl === null && summary !== undefined) setShopUrlDraft(summary.shopUrl ?? "");
+  const [busy, setBusy] = useState<"import" | "give" | "shop" | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   async function onImport() {
@@ -47,6 +52,19 @@ export function BackerGiftCodesModal({ onClose }: { onClose: () => void }) {
         `Added ${added} code${added === 1 ? "" : "s"}` +
           (skipped ? `, skipped ${skipped} already loaded.` : "."),
       );
+    } catch (err) {
+      alertError(err);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onSaveShopUrl() {
+    setBusy("shop");
+    setNote(null);
+    try {
+      await setShopUrl({ shopUrl: shopUrl ?? "" });
+      setNote(shopUrl?.trim() ? "Store link saved." : "Store link cleared.");
     } catch (err) {
       alertError(err);
     } finally {
@@ -106,6 +124,27 @@ export function BackerGiftCodesModal({ onClose }: { onClose: () => void }) {
               <Text className="text-sm text-muted">Loading…</Text>
             ) : (
               <>
+                <TextField
+                  label="Store link"
+                  hint='Where "Choose your item" in the email and on the backer page goes.'
+                  value={shopUrl ?? ""}
+                  onChangeText={setShopUrlDraft}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  placeholder="https://shop.publicworship.life"
+                />
+                <View className="mb-4 flex-row">
+                  <Button
+                    title="Save link"
+                    size="sm"
+                    variant="secondary"
+                    onPress={onSaveShopUrl}
+                    loading={busy === "shop"}
+                    disabled={busy !== null || (shopUrl ?? "") === (summary.shopUrl ?? "")}
+                  />
+                </View>
+
                 <Text className={`mb-1 text-sm ${low ? "text-danger" : "text-ink"}`}>
                   {summary.available} code{summary.available === 1 ? "" : "s"} left
                   {low ? " — load more soon" : ""}

@@ -47,6 +47,7 @@ import {
   emailSubheading,
 } from "./emailShell";
 import { escapeHtml } from "./html";
+import { giftCodeBlock, giftHowTo, type GiftBlock } from "./backerGiftEmail";
 
 const esc = escapeHtml;
 
@@ -111,6 +112,10 @@ export type BackerWelcomePayload = {
    *  giving. Named here rather than assumed, so a deployment with no site URL
    *  leaves the sentence out instead of rendering a dead link. */
   portalUrl: string | null;
+  /** The backer's thank-you gift code (`lib/backerGifts.ts`), when it was
+   *  ready by the time this sent. Absent or null: no gift section, and the
+   *  separate gift email delivers it instead. */
+  gift?: GiftBlock | null;
 };
 
 /**
@@ -196,6 +201,13 @@ export function renderBackerWelcomeEmail(payload: BackerWelcomePayload): {
       ].join(""),
       { margin: "0 0 20px" },
     ),
+    payload.gift
+      ? [
+          emailSubheading("A thank-you gift", { size: 16, margin: "0 0 8px" }),
+          emailParagraph(giftHowTo(payload.gift), { margin: "0 0 12px" }),
+          giftCodeBlock(payload.gift),
+        ].join("\n")
+      : "",
     emailSubheading("What this actually does", { size: 16, margin: "0 0 8px" }),
     emailParagraph(
       "Because this giving is monthly and dependable rather than one-time and hoped-for, it's the only kind we can commit against. It pays for:",

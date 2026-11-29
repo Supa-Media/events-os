@@ -1058,7 +1058,7 @@ export const DEVELOPMENT_SECTIONS: Omit<AcademySection, "order">[] = [
     blocks: [
       {
         kind: "p",
-        text: "Every backer gets a one-time code for a free item from our store, with shipping covered up to $10. It's emailed to them and sits on their backer page.",
+        text: "Every backer gets a one-time code for a free item from our store, with shipping covered up to $10. It comes in their welcome email, or its own email if the welcome went first, and sits on their backer page.",
       },
       {
         kind: "rule",
@@ -1068,7 +1068,7 @@ export const DEVELOPMENT_SECTIONS: Omit<AcademySection, "order">[] = [
       {
         kind: "rule",
         title: "The desk keeps the pool full",
-        text: "The codes are made in Shopify and loaded at Giving → Backers → Gift codes. The screen warns when fewer than 10 are left. Anyone who became a backer while the pool was empty shows as waiting, and \"Give codes\" emails theirs.",
+        text: "The codes are made in Shopify and loaded at Giving → Backers → Gift codes, where the store link is set too. The screen warns when fewer than 10 are left. Anyone who became a backer while the pool was empty shows as waiting, and \"Give codes\" emails theirs.",
       },
       {
         kind: "reveal",

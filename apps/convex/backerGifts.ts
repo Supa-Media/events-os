@@ -5,8 +5,9 @@
  * `schema/backerGifts.ts`. Who earns one and when: `lib/backerGifts.ts`.
  *
  * The desk can: see how many codes are left and who has one
- * (`giftCodeSummary`), paste in a new batch (`importGiftCodes`), and hand codes
- * to everyone who is waiting (`giveCodesToWaitingBackers`). All three are
+ * (`giftCodeSummary`), paste in a new batch (`importGiftCodes`), hand codes
+ * to everyone who is waiting (`giveCodesToWaitingBackers`), and set the store
+ * link the email and portal point at (`setGiftShopUrl`). All three are
  * behind `requirePortalAdmin` — the named power for managing the backer portal
  * (`lib/backerAccess.ts`), which graduates to `giving.portal.edit` in one place.
  * The pool is org-wide, so the scope asked for is `"central"`.
@@ -24,12 +25,13 @@ import { requirePortalAdmin } from "./lib/backerAccess";
 import {
   assignBackerGift,
   countUnassignedCodes,
+  getGiftShopUrl,
   GIFT_POOL_LOW_WATER,
   listWaitingBackers,
   MAX_IMPORT_CODES,
   parseGiftCodeLines,
 } from "./lib/backerGifts";
-import { backerGiftShopUrl, renderBackerGiftEmail } from "./lib/backerGiftEmail";
+import { renderBackerGiftEmail } from "./lib/backerGiftEmail";
 import { greetingName } from "./lib/backerWelcomeEmail";
 import { backerPortalUrl } from "./lib/siteUrl";
 import { requireUserId } from "./lib/context";
@@ -44,6 +46,7 @@ export const giftCodeSummary = query({
   returns: v.object({
     available: v.number(),
     lowWater: v.number(),
+    shopUrl: v.union(v.string(), v.null()),
     waiting: v.array(v.object({ email: v.string(), name: v.string() })),
     assigned: v.array(
       v.object({
@@ -66,6 +69,7 @@ export const giftCodeSummary = query({
     return {
       available,
       lowWater: GIFT_POOL_LOW_WATER,
+      shopUrl: await getGiftShopUrl(ctx),
       waiting: waiting.map((w) => ({ email: w.email, name: w.name })),
       assigned: assignedRows.map((r) => ({
         code: r.code,
@@ -130,6 +134,43 @@ export const importGiftCodes = mutation({
   },
 });
 
+/** Set (or clear, with an empty string) the store link backers are sent to. */
+export const setGiftShopUrl = mutation({
+  args: { shopUrl: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { shopUrl }) => {
+    await requirePortalAdmin(ctx, "central");
+    const userId = (await requireUserId(ctx)) as Id<"users">;
+    const trimmed = shopUrl.trim();
+    if (trimmed) {
+      let parsed: URL | null = null;
+      try {
+        parsed = new URL(trimmed);
+      } catch {
+        parsed = null;
+      }
+      if (!parsed || parsed.protocol !== "https:") {
+        throw new ConvexError({
+          code: "INVALID_ARGUMENT",
+          message: "The store link must be a full https:// address.",
+        });
+      }
+    }
+    const stamp = { updatedAt: Date.now(), updatedBy: userId };
+    const existing = await ctx.db.query("backerGiftSettings").first();
+    if (existing) {
+      // `undefined` in a patch removes the field — clearing the link.
+      await ctx.db.patch(existing._id, { ...stamp, shopUrl: trimmed || undefined });
+    } else {
+      await ctx.db.insert("backerGiftSettings", {
+        ...stamp,
+        ...(trimmed ? { shopUrl: trimmed } : {}),
+      });
+    }
+    return null;
+  },
+});
+
 /**
  * Give a code to everyone waiting: current backers who never had one, and
  * anyone who became a backer while the pool was empty. Each fresh assignment
@@ -163,6 +204,7 @@ export const getGiftEmailPayload = internalQuery({
       name: v.string(),
       code: v.string(),
       shippingCode: v.union(v.string(), v.null()),
+      shopUrl: v.union(v.string(), v.null()),
     }),
   ),
   handler: async (ctx, { codeId }) => {
@@ -174,6 +216,7 @@ export const getGiftEmailPayload = internalQuery({
       name: donor?.name ?? "",
       code: row.code,
       shippingCode: row.shippingCode ?? null,
+      shopUrl: await getGiftShopUrl(ctx),
     };
   },
 });
@@ -207,7 +250,7 @@ export const sendBackerGiftEmail = internalAction({
       firstName: greetingName(payload.name),
       code: payload.code,
       shippingCode: payload.shippingCode,
-      shopUrl: backerGiftShopUrl(),
+      shopUrl: payload.shopUrl,
       portalUrl: backerPortalUrl(),
     });
     await sendEmail(ctx, { to: payload.email, subject, html });

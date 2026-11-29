@@ -43,8 +43,7 @@ import {
   touchBackerSession,
 } from "./lib/backerAccess";
 import { renderPortalCodeEmail } from "./lib/backerPortalEmails";
-import { giftCodeForEmail } from "./lib/backerGifts";
-import { backerGiftShopUrl } from "./lib/backerGiftEmail";
+import { giftCodeForEmail, getGiftShopUrl } from "./lib/backerGifts";
 import { scopeLabel } from "./lib/givingNotificationContext";
 import { giftMethodLabel } from "./lib/giftLabels";
 import { AFFORDABILITY_TIERS } from "@events-os/shared";
@@ -563,7 +562,7 @@ export const portalPayload = internalQuery({
         ? {
             code: giftRow.code,
             shippingCode: giftRow.shippingCode ?? null,
-            shopUrl: backerGiftShopUrl(),
+            shopUrl: await getGiftShopUrl(ctx),
           }
         : null,
     };

@@ -46,3 +46,15 @@ export const backerGiftCodes = defineTable({
   .index("by_code", ["code"])
   .index("by_assignedAt", ["assignedAt"])
   .index("by_assignedEmail", ["assignedEmail"]);
+
+/**
+ * The gift's settings — one row, edited on the desk's Gift codes screen. For
+ * now only the store link the email and the portal send backers to. A setting
+ * rather than an env var so the desk can change it without a deploy.
+ */
+export const backerGiftSettings = defineTable({
+  /** `https://` link to the store. Absent: no "Choose your item" button. */
+  shopUrl: v.optional(v.string()),
+  updatedAt: v.number(),
+  updatedBy: v.optional(v.id("users")),
+});
