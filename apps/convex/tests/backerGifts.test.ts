@@ -48,7 +48,9 @@ async function stripeBacker(
   const prepared = await s.t.mutation(internal.givingPledges.preparePledge, {
     chapterId: s.chapterId,
     amountCents,
-    name: "Ada Backer",
+    // A distinct name per backer: donor matching falls back to the name, and
+    // a shared one would merge two test backers into one donor.
+    name: `Backer ${email}`,
     email,
   });
   const pledgeId = prepared.pledgeId as Id<"pledges">;
