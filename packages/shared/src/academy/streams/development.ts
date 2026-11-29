@@ -986,11 +986,6 @@ export const DEVELOPMENT_SECTIONS: Omit<AcademySection, "order">[] = [
         text: "When a monthly charge fails, the backer gets one warm email: nothing is cancelled, the bank will be retried, and here's the button to update the card. Before, the status changed silently while the chapter's public count dropped. Stripe retries; we tell the backer.",
       },
       {
-        kind: "rule",
-        title: "Every backer gets one thank-you gift code",
-        text: "After their first paid month, a backer is emailed a one-time code for a free item from our store, with shipping covered up to $10, and the code also sits on their backer page. One code per person, ever. The codes come from a pool the desk loads from Shopify (Giving → Backers → Gift codes). When the pool runs low, make more codes in Shopify and add them there. Anyone who became a backer while the pool was empty shows as waiting, and \"Give codes\" sends theirs.",
-      },
-      {
         kind: "tip",
         text: "**Your own record is always yours.** Anyone who has given, backer or not, can sign in to see their history and manage their monthly gift. Only what we show about the ORG (the city's ladder, what's coming up, the books) is backer-only.",
       },
@@ -1050,6 +1045,62 @@ export const DEVELOPMENT_SECTIONS: Omit<AcademySection, "order">[] = [
         answerIndex: 1,
         explanation:
           "A failed card is usually an expiry or a cautious bank, not a decision, so the email assumes the best. Before it, the public count dropped while the backer heard nothing.",
+      },
+    ],
+  },
+
+  // ── 91b · The backer model: the thank-you gift ─────────────────────────
+  {
+    slug: "dev-backer-gift",
+    title: "The backer thank-you gift",
+    subtitle: "One free-item code per backer, and the pool the desk keeps full",
+    minutes: 2,
+    blocks: [
+      {
+        kind: "p",
+        text: "Every backer gets a one-time code for a free item from our store, with shipping covered up to $10. It's emailed to them and sits on their backer page.",
+      },
+      {
+        kind: "rule",
+        title: "It's earned on the first paid month",
+        text: "Signing up isn't enough. The code goes out when their first $50 month is actually paid. One code per person, ever, even if they back two cities.",
+      },
+      {
+        kind: "rule",
+        title: "The desk keeps the pool full",
+        text: "The codes are made in Shopify and loaded at Giving → Backers → Gift codes. The screen warns when fewer than 10 are left. Anyone who became a backer while the pool was empty shows as waiting, and \"Give codes\" emails theirs.",
+      },
+    ],
+    quiz: [
+      {
+        prompt: "When does a new backer get their gift code?",
+        options: [
+          "The moment they open the sign-up page",
+          "When their first $50 month is actually paid",
+          "After a year of backing",
+          "Only if they ask for it",
+        ],
+        answerIndex: 1,
+        explanation:
+          "The code is a free item, so it waits for money. Checkout alone isn't enough.",
+      },
+      {
+        prompt: "The pool ran out last week and two people became backers. What happens now?",
+        options: [
+          "They never get a code",
+          "They show as waiting; load new codes, then press \"Give codes\" and theirs are emailed",
+          "They get two codes each to make up for it",
+          "They have to sign up again",
+        ],
+        answerIndex: 1,
+        explanation:
+          "Nobody is skipped. Waiting backers are picked up the next time the desk hands codes out.",
+      },
+      {
+        prompt: "Someone backs both Brooklyn and Denver. How many gift codes do they get?",
+        options: ["One", "Two", "One per month", "None"],
+        answerIndex: 0,
+        explanation: "One per person, keyed on their email.",
       },
     ],
   },
@@ -1723,6 +1774,7 @@ export const DEVELOPMENT_COURSES: Course[] = [
       "dev-backer-floor-and-ladder",
       "dev-backer-lifecycle",
       "dev-backer-portal",
+      "dev-backer-gift",
       "dev-givebutter-migration",
     ],
   },
