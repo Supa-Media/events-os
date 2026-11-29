@@ -43,6 +43,8 @@ import {
   touchBackerSession,
 } from "./lib/backerAccess";
 import { renderPortalCodeEmail } from "./lib/backerPortalEmails";
+import { giftCodeForEmail } from "./lib/backerGifts";
+import { backerGiftShopUrl } from "./lib/backerGiftEmail";
 import { scopeLabel } from "./lib/givingNotificationContext";
 import { giftMethodLabel } from "./lib/giftLabels";
 import { AFFORDABILITY_TIERS } from "@events-os/shared";
@@ -542,6 +544,9 @@ export const portalPayload = internalQuery({
       }
     }
 
+    // ── Your thank-you gift (your own record, module: backing) ─────────────
+    const giftRow = await giftCodeForEmail(ctx, session.email);
+
     return {
       email: session.email,
       name: session.name,
@@ -554,6 +559,13 @@ export const portalPayload = internalQuery({
       history,
       ladder,
       upcoming,
+      gift: giftRow
+        ? {
+            code: giftRow.code,
+            shippingCode: giftRow.shippingCode ?? null,
+            shopUrl: backerGiftShopUrl(),
+          }
+        : null,
     };
   },
 });

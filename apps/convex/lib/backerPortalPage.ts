@@ -74,6 +74,13 @@ export type PortalView = {
     }[];
   } | null;
   upcoming: { name: string; startsAt: number; venue: string | null }[];
+  /** The backer thank-you gift code this person holds (`lib/backerGifts.ts`),
+   *  or null. Their own record, so it shows whatever their status now. */
+  gift: {
+    code: string;
+    shippingCode: string | null;
+    shopUrl: string | null;
+  } | null;
   /** Absolute base for share links — `siteUrl()`, resolved by the caller. */
   siteBase: string;
 };
@@ -356,6 +363,23 @@ function upcomingCard(view: PortalView): string {
   return `<div class="sect">Coming up</div><div class="card">${rows}</div>`;
 }
 
+function giftCard(view: PortalView): string {
+  const gift = view.gift;
+  if (!gift) return "";
+  const codeStyle =
+    "font-family:ui-monospace,Menlo,monospace;font-size:20px;font-weight:700;letter-spacing:1px;user-select:all";
+  const codes = gift.shippingCode
+    ? `<p style="margin:0 0 6px">Gift code: <span style="${codeStyle}">${esc(gift.code)}</span></p>
+  <p style="margin:0 0 12px">Shipping code: <span style="${codeStyle}">${esc(gift.shippingCode)}</span></p>`
+    : `<p style="margin:0 0 12px"><span style="${codeStyle}">${esc(gift.code)}</span></p>`;
+  return `<div class="sect">Your thank-you gift</div>
+<div class="card">
+  <p style="font-size:14px;margin:0 0 10px">One free item from our store, with shipping covered up to $10. ${gift.shippingCode ? "Enter both codes" : "Enter this code"} at checkout. It works once.</p>
+  ${codes}
+  ${gift.shopUrl ? `<a class="btn primary" href="${esc(gift.shopUrl)}">Choose your item</a>` : ""}
+</div>`;
+}
+
 function shareCard(view: PortalView): string {
   const city = view.pledges.find((p) => p.givePath);
   if (!city?.givePath) return "";
@@ -430,6 +454,7 @@ ${shown.map(pledgeCard).join("")}
   <div class="stat"><b>${view.giftCount}</b><span>${view.giftCount === 1 ? "Gift" : "Gifts"}</span></div>
   <div class="stat"><b>${view.firstGiftAt ? esc(MONTH_FMT.format(new Date(view.firstGiftAt))) : "—"}</b><span>First gift</span></div>
 </div>
+${giftCard(view)}
 ${ladderCard(view)}
 ${upcomingCard(view)}
 ${shareCard(view)}

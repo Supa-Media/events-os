@@ -587,6 +587,7 @@ function viewLike(over: Partial<PortalView> = {}): PortalView {
     ],
     ladder: null,
     upcoming: [],
+    gift: null,
     siteBase: "https://publicworship.life",
     ...over,
   };

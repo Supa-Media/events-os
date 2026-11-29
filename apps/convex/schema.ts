@@ -5,6 +5,7 @@ import { chapters, userProfiles, userChapters } from "./schema/chapters";
 import { accessAllowlist } from "./schema/accessAllowlist";
 import { codingChaseFollowUps } from "./schema/chaseFollowUps";
 import { backerMilestones } from "./schema/backerMilestones";
+import { backerGiftCodes } from "./schema/backerGifts";
 import {
   backerPortalCodes,
   backerPortalSessions,
@@ -481,6 +482,11 @@ const schema = defineSchema({
   // request time. See `schema/backerPortal.ts` + `lib/backerAccess.ts`.
   backerPortalCodes,
   backerPortalSessions,
+
+  // The backer thank-you gift: a pool of one-time Shopify discount codes,
+  // one handed to each backer on their first paid month. See
+  // `schema/backerGifts.ts` + `backerGifts.ts`.
+  backerGiftCodes,
 
   // Giving Platform (F-6, P1) — the development team's donor CRM: `donors`
   // (chapter/central-scoped relationship records) + `gifts` (giving history,

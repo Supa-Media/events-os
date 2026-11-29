@@ -71,6 +71,7 @@ import { territoryForChapter } from "./territories";
 import { requireUserId } from "./lib/context";
 import { writePledgeEvent, GIVING_AUDIT_READ_CAP } from "./lib/givingAudit";
 import { auditCents } from "./lib/giftAudit";
+import { giveGiftForFirstPaidMonth } from "./lib/backerGifts";
 
 const STRIPE_API = "https://api.stripe.com/v1";
 
@@ -986,6 +987,9 @@ export const recordPledgeInvoice = internalMutation({
         // the same and is deliberate: the welcome is the email, and no receipt
         // follows it.
         await claimBackerAnnouncement(ctx, pledge);
+        // The first PAID month is also when a backer earns the thank-you
+        // gift code (`lib/backerGifts.ts`): money first, then the free item.
+        await giveGiftForFirstPaidMonth(ctx, pledge);
       } else {
         await ctx.scheduler.runAfter(
           0,
