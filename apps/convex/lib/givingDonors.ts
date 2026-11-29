@@ -262,7 +262,8 @@ export async function applyLaunchFundDelta(
 
 /**
  * Find a donor in `scope` by lowercased email (the primary dedup key), falling
- * back to exact phone, then exact trimmed name — the match-or-create rule the
+ * back to exact phone, then exact trimmed name (only when the two records'
+ * emails and phones don't contradict it) — the match-or-create rule the
  * canonical import (territories P6), the legacy CSV import, and the event
  * dual-write all share. Phone is a read-only-safe fallback (the
  * `by_scope_and_phone` index, otherwise unused until P6) for a row that has no
@@ -298,15 +299,36 @@ export async function findDonorInScope(
   }
   const name = opts.name?.trim();
   if (name) {
+    // THE NAME IS A FALLBACK, NOT AN IDENTITY. Two people can share a name;
+    // they can't share an email or a phone. So a same-name donor is only the
+    // same person when nothing on the two records contradicts it: an email
+    // on both that differs, or a phone on both that differs, means two
+    // people. Matching them anyway put a second "Ada Backer"'s pledge,
+    // receipts and gift code on the first one's record and email.
+    // A name-only donor (staff-entered cash/check giver) still matches the
+    // same name arriving with an email — that's the case the fallback is for.
     const byName = await ctx.db
       .query("donors")
       .withIndex("by_scope_and_name", (q) =>
         q.eq("scope", scope).eq("name", name),
       )
-      .first();
-    if (byName) return byName;
+      .take(NAME_MATCH_SCAN);
+    const compatible = byName.find(
+      (d) =>
+        !conflicts(normalizeEmail(d.email) ?? undefined, email) &&
+        !conflicts(d.phone?.trim() || undefined, phone),
+    );
+    if (compatible) return compatible;
   }
   return null;
+}
+
+/** Same-name donors examined before giving up on a name match. */
+const NAME_MATCH_SCAN = 25;
+
+/** Both present and different. A missing value never conflicts. */
+function conflicts(a: string | undefined, b: string | undefined): boolean {
+  return a !== undefined && b !== undefined && a !== b;
 }
 
 /**

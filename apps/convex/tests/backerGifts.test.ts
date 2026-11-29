@@ -48,7 +48,9 @@ async function stripeBacker(
   const prepared = await s.t.mutation(internal.givingPledges.preparePledge, {
     chapterId: s.chapterId,
     amountCents,
-    name: "Ada Backer",
+    // A distinct name per backer: donor matching falls back to the name, and
+    // a shared one would merge two test backers into one donor.
+    name: `Backer ${email}`,
     email,
   });
   const pledgeId = prepared.pledgeId as Id<"pledges">;
@@ -69,13 +71,17 @@ async function stripeBacker(
 }
 
 /** A backer brought in by import — paid elsewhere, no Stripe gifts here. */
-async function importedBacker(s: ChapterSetup, email: string): Promise<void> {
+async function importedBacker(
+  s: ChapterSetup,
+  email: string | null,
+  name = "Ida Imported",
+): Promise<void> {
   await run(s.t, async (ctx) => {
     const donorId = await ctx.db.insert("donors", {
       scope: s.chapterId,
       kind: "individual",
-      name: "Ida Imported",
-      email,
+      name,
+      ...(email ? { email } : {}),
       status: "active",
       lifetimeCents: 5000,
       giftCount: 1,
@@ -200,6 +206,8 @@ describe("the desk", () => {
       "early@example.com",
       "ida@example.com",
     ]);
+    // The unpaid one isn't dropped silently: it's listed, with why.
+    expect(before.blocked.map((b) => b.reason)).toEqual(["unpaid"]);
 
     const pressed = await s.as.mutation(api.backerGifts.giveCodesToWaitingBackers, {});
     expect(pressed).toEqual({ given: 2, stillWaiting: 0 });
@@ -361,5 +369,103 @@ describe("the welcome email carries the code", () => {
     expect(withGift.html).toContain("https://shop.example.com");
     const without = renderBackerWelcomeEmail(base);
     expect(without.html).not.toContain("A thank-you gift");
+  });
+});
+
+describe("every current backer is accounted for", () => {
+  test("a backer with no email is listed as blocked, not silently left out", async () => {
+    const t = newT();
+    const s = await setupChapter(t, { email: SUPERUSER });
+    await importedBacker(s, "ida@example.com");
+    await importedBacker(s, null, "Segun NoEmail");
+    const summary = await s.as.query(api.backerGifts.giftCodeSummary, {});
+    expect(summary.waiting.map((w) => w.email)).toEqual(["ida@example.com"]);
+    expect(summary.blocked).toEqual([
+      expect.objectContaining({ name: "Segun NoEmail", reason: "no_email" }),
+    ]);
+  });
+
+  test("a donor with no email uses the email of the roster person it's linked to", async () => {
+    const t = newT();
+    const s = await setupChapter(t, { email: SUPERUSER });
+    await run(s.t, async (ctx) => {
+      const personId = await ctx.db.insert("people", {
+        chapterId: s.chapterId,
+        name: "Segun Linked",
+        email: "Segun@Example.com",
+        isTeamMember: false,
+        createdAt: Date.now(),
+      });
+      const donorId = await ctx.db.insert("donors", {
+        scope: s.chapterId,
+        kind: "individual",
+        name: "Segun Linked",
+        personId,
+        status: "active",
+        lifetimeCents: 5000,
+        giftCount: 1,
+        source: "manual",
+        createdAt: Date.now(),
+      });
+      await ctx.db.insert("pledges", {
+        donorId,
+        scope: s.chapterId,
+        amountCents: 5000,
+        status: "active",
+        origin: "imported",
+        startedAt: Date.now(),
+        createdAt: Date.now(),
+      });
+    });
+    const summary = await s.as.query(api.backerGifts.giftCodeSummary, {});
+    expect(summary.waiting.map((w) => w.email)).toEqual(["segun@example.com"]);
+    expect(summary.blocked).toEqual([]);
+  });
+
+  test("someone paid in one city and unpaid in another is waiting, not blocked", async () => {
+    const t = newT();
+    const s = await setupChapter(t, { email: SUPERUSER });
+    await importedBacker(s, "two@example.com");
+    // The same person also has a Stripe pledge in another city, unpaid so far.
+    await run(s.t, async (ctx) => {
+      const other = await ctx.db.insert("chapters", {
+        name: "Denver",
+        isActive: true,
+        createdAt: Date.now(),
+      });
+      const donorId = await ctx.db.insert("donors", {
+        scope: other,
+        kind: "individual",
+        name: "Two Cities",
+        email: "two@example.com",
+        status: "active",
+        lifetimeCents: 0,
+        giftCount: 0,
+        source: "manual",
+        createdAt: Date.now(),
+      });
+      await ctx.db.insert("pledges", {
+        donorId,
+        scope: other,
+        amountCents: 5000,
+        status: "active",
+        origin: "stripe",
+        startedAt: Date.now(),
+        createdAt: Date.now(),
+      });
+    });
+    const summary = await s.as.query(api.backerGifts.giftCodeSummary, {});
+    expect(summary.waiting.map((w) => w.email)).toEqual(["two@example.com"]);
+    expect(summary.blocked).toEqual([]);
+  });
+});
+
+describe("who sees the Gift codes button", () => {
+  test("a portal admin, on any lens; an ordinary chapter admin doesn't", async () => {
+    const t = newT();
+    const admin = await setupChapter(t, { email: SUPERUSER });
+    expect(await admin.as.query(api.backerGifts.canManageGiftCodes, {})).toBe(true);
+    const other = await setupChapter(t, { email: "lead@publicworship.life" });
+    expect(await other.as.query(api.backerGifts.canManageGiftCodes, {})).toBe(false);
   });
 });

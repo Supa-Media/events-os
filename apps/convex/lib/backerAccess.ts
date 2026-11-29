@@ -41,7 +41,12 @@ import {
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { sha256Hex } from "./sha256";
-import { requireGivingManage, type GivingScope } from "./givingAccess";
+import {
+  canManageGivingScope,
+  requireGivingManage,
+  resolveGivingAccess,
+  type GivingScope,
+} from "./givingAccess";
 
 /** How long a verified session lasts before the reader signs in again. Long
  *  enough that a backer checking in monthly isn't re-authenticating every
@@ -266,6 +271,15 @@ export async function requirePortalAdmin(
   scope: GivingScope,
 ): Promise<void> {
   await requireGivingManage(ctx, scope);
+}
+
+/** The filtering twin of `requirePortalAdmin` — same predicate, no throw —
+ *  for a screen deciding whether to show a portal-admin affordance at all. */
+export async function hasPortalAdmin(
+  ctx: QueryCtx,
+  scope: GivingScope,
+): Promise<boolean> {
+  return canManageGivingScope(await resolveGivingAccess(ctx), scope);
 }
 
 /** Touch a session's `lastSeenAt`. Best-effort bookkeeping: a page that

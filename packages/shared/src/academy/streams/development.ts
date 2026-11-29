@@ -1068,14 +1068,14 @@ export const DEVELOPMENT_SECTIONS: Omit<AcademySection, "order">[] = [
       {
         kind: "rule",
         title: "The desk keeps the pool full",
-        text: "The codes are made in Shopify and loaded at Giving → Backers → Gift codes, where the store link is set too. The screen warns when fewer than 10 are left. Anyone who became a backer while the pool was empty shows as waiting, and \"Give codes\" emails theirs.",
+        text: "The codes are made in Shopify and loaded at Giving → Backers → Gift codes, where the store link is set too. The screen warns when fewer than 10 are left. Anyone who became a backer while the pool was empty shows as waiting, and the \"Email codes\" button sends theirs.",
       },
       {
         kind: "reveal",
         prompt:
           "A backer says their gift code never arrived. Where do you look?",
         answer:
-          "Giving → Backers → Gift codes. If their email is listed under Given, the code is there and is also on their backer page. If they're under Waiting, the pool was empty or their first month hasn't been paid; load codes and press \"Give codes\".",
+          "Giving → Backers → Gift codes. If their email is listed under Given, the code is there and is also on their backer page. If they're waiting, load codes and press \"Email codes\". If they're under \"Can't send yet\", it says why: no email on file, or their first month isn't paid.",
       },
     ],
     quiz: [
@@ -1095,7 +1095,7 @@ export const DEVELOPMENT_SECTIONS: Omit<AcademySection, "order">[] = [
         prompt: "The pool ran out last week and two people became backers. What happens now?",
         options: [
           "They never get a code",
-          "They show as waiting; load new codes, then press \"Give codes\" and theirs are emailed",
+          "They show as waiting; load new codes, then press \"Email codes\" and theirs are sent",
           "They get two codes each to make up for it",
           "They have to sign up again",
         ],

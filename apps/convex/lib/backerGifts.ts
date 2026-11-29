@@ -23,8 +23,6 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { normalizePortalEmail } from "./backerAccess";
 
-/** The most codes one import takes — a batch from Shopify is ~100. */
-export const MAX_IMPORT_CODES = 500;
 /** Below this many unassigned codes, the desk is told to make more. */
 export const GIFT_POOL_LOW_WATER = 10;
 /**
@@ -38,48 +36,31 @@ export const GIFT_EMAIL_GRACE_MS = 5 * 60_000;
 /** Bound on the desk-facing scans (pool size, waiting backers). */
 const SCAN_LIMIT = 1000;
 
-const CODE_SHAPE = /^[A-Za-z0-9_-]{4,64}$/;
-
-export interface GiftCodeLine {
-  code: string;
-  shippingCode?: string;
-}
+export {
+  MAX_IMPORT_CODES,
+  parseGiftCodeLines,
+  type GiftCodeLine,
+} from "@events-os/shared";
 
 /**
- * Parse what the desk pasted: one code per line, optionally a second column
- * (comma or tab) holding a separate shipping code. A `code` header line and
- * blank lines are skipped; repeats within the paste collapse. Anything that
- * doesn't look like a code is refused with its line number, rather than
- * guessed at — a mangled code is a backer whose gift doesn't work.
+ * Where to send a backer's code: the donor's own email, else the email of the
+ * roster person the donor is linked to (`donors.personId`), else that person's
+ * sign-in account email. A donor entered by hand often has no email of its
+ * own while the linked person does, and they shouldn't be stuck for it.
  */
-export function parseGiftCodeLines(text: string): GiftCodeLine[] {
-  const out: GiftCodeLine[] = [];
-  const seen = new Set<string>();
-  const lines = text.split(/\r?\n/);
-  lines.forEach((raw, i) => {
-    const line = raw.trim();
-    if (!line) return;
-    const [code, shippingCode, ...rest] = line
-      .split(/[,\t]/)
-      .map((c) => c.trim().replace(/^"|"$/g, ""));
-    if (i === 0 && code.toLowerCase() === "code") return; // CSV header
-    if (rest.some((c) => c.length > 0)) {
-      throw new Error(`Line ${i + 1}: expected "code" or "code,shippingCode".`);
-    }
-    if (!CODE_SHAPE.test(code)) {
-      throw new Error(`Line ${i + 1}: "${code}" doesn't look like a discount code.`);
-    }
-    if (shippingCode && !CODE_SHAPE.test(shippingCode)) {
-      throw new Error(
-        `Line ${i + 1}: "${shippingCode}" doesn't look like a discount code.`,
-      );
-    }
-    const key = code.toUpperCase();
-    if (seen.has(key)) return;
-    seen.add(key);
-    out.push(shippingCode ? { code, shippingCode } : { code });
-  });
-  return out;
+export async function backerEmailFor(
+  ctx: QueryCtx,
+  donor: Doc<"donors">,
+): Promise<string | null> {
+  if (donor.email) return normalizePortalEmail(donor.email);
+  if (!donor.personId) return null;
+  const person = await ctx.db.get(donor.personId);
+  if (person?.email) return normalizePortalEmail(person.email);
+  if (person?.userId) {
+    const user = await ctx.db.get(person.userId);
+    if (user?.email) return normalizePortalEmail(user.email);
+  }
+  return null;
 }
 
 /** The code this person already holds, if any. */
@@ -143,10 +124,12 @@ export async function giveGiftForFirstPaidMonth(
 ): Promise<void> {
   if (pledge.amountCents < BACKER_UNIT_CENTS) return;
   const donor = await ctx.db.get(pledge.donorId);
-  if (!donor?.email) return;
+  if (!donor) return;
+  const email = await backerEmailFor(ctx, donor);
+  if (!email) return;
   await assignBackerGift(
     ctx,
-    { email: donor.email, donorId: donor._id },
+    { email, donorId: donor._id },
     { emailDelayMs: GIFT_EMAIL_GRACE_MS },
   );
 }
@@ -163,22 +146,39 @@ export interface WaitingBacker {
   name: string;
 }
 
+/** A current backer the desk can't give a code to yet, and why. */
+export interface BlockedBacker {
+  donorId: Id<"donors">;
+  name: string;
+  /** `no_email`: nowhere to send it — add one on their donor page.
+   *  `unpaid`: their first month hasn't been paid yet; it goes out then. */
+  reason: "no_email" | "unpaid";
+}
+
 /**
- * Current backers who hold no code yet: an ACTIVE pledge at or above the
- * backer unit, a donor email, and — for a Stripe pledge — at least one paid
- * month on the ledger (the same "first payment" rule as the live path; an
- * imported pledge was paid somewhere else and counts as it stands).
- * One row per person, keyed on email.
+ * Every current backer without a code, split into the ones the desk can give
+ * one to now (`waiting`) and the ones it can't yet (`blocked`, with the
+ * reason) — so the screen accounts for every backer instead of quietly
+ * leaving some out.
+ *
+ * A current backer: an ACTIVE pledge at or above the backer unit. Waiting also
+ * needs an email (`backerEmailFor`: the donor's, or its linked person's) and — for a Stripe pledge — at least one paid month on
+ * the ledger (the same "first payment" rule as the live path; an imported
+ * pledge was paid somewhere else and counts as it stands). One row per person:
+ * keyed on email, or on the donor when there is no email.
  */
-export async function listWaitingBackers(ctx: QueryCtx): Promise<WaitingBacker[]> {
+export async function listBackersWithoutGift(
+  ctx: QueryCtx,
+): Promise<{ waiting: WaitingBacker[]; blocked: BlockedBacker[] }> {
   const chapters = await ctx.db.query("chapters").take(SCAN_LIMIT);
   const scopes: (Id<"chapters"> | "central")[] = [
     "central",
     ...chapters.map((c) => c._id),
   ];
 
-  const seen = new Set<string>();
-  const waiting: WaitingBacker[] = [];
+  // One row per person: keyed on email, or on the donor when there is none.
+  const waiting = new Map<string, WaitingBacker>();
+  const blocked = new Map<string, BlockedBacker>();
   for (const scope of scopes) {
     const pledges = await ctx.db
       .query("pledges")
@@ -189,22 +189,42 @@ export async function listWaitingBackers(ctx: QueryCtx): Promise<WaitingBacker[]
     for (const pledge of pledges) {
       if (pledge.amountCents < BACKER_UNIT_CENTS) continue;
       const donor = await ctx.db.get(pledge.donorId);
-      if (!donor?.email) continue;
-      const email = normalizePortalEmail(donor.email);
-      if (seen.has(email)) continue;
-      if (pledge.origin === "stripe") {
-        const paid = await ctx.db
-          .query("gifts")
-          .withIndex("by_pledge", (q) => q.eq("pledgeId", pledge._id))
-          .first();
-        if (!paid) continue;
+      if (!donor) continue;
+      const email = (await backerEmailFor(ctx, donor)) ?? "";
+      if (!email) {
+        blocked.set(`donor:${donor._id}`, {
+          donorId: donor._id,
+          name: donor.name,
+          reason: "no_email",
+        });
+        continue;
       }
-      seen.add(email);
+      if (waiting.has(email)) continue;
       if (await giftCodeForEmail(ctx, email)) continue;
-      waiting.push({ email, donorId: donor._id, name: donor.name });
+      let paid = pledge.origin !== "stripe";
+      if (!paid) {
+        paid =
+          (await ctx.db
+            .query("gifts")
+            .withIndex("by_pledge", (q) => q.eq("pledgeId", pledge._id))
+            .first()) !== null;
+      }
+      if (paid) {
+        // A paid pledge anywhere makes the person waiting, even if another
+        // of their pledges (another city) hasn't been paid yet.
+        blocked.delete(email);
+        waiting.set(email, { email, donorId: donor._id, name: donor.name });
+      } else {
+        blocked.set(email, { donorId: donor._id, name: donor.name, reason: "unpaid" });
+      }
     }
   }
-  return waiting;
+  return { waiting: [...waiting.values()], blocked: [...blocked.values()] };
+}
+
+/** Just the ones the desk can give a code to now. */
+export async function listWaitingBackers(ctx: QueryCtx): Promise<WaitingBacker[]> {
+  return (await listBackersWithoutGift(ctx)).waiting;
 }
 
 /** How many codes are still in the pool (bounded count). */

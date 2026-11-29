@@ -21,12 +21,13 @@ import {
   query,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { requirePortalAdmin } from "./lib/backerAccess";
+import { hasPortalAdmin, requirePortalAdmin } from "./lib/backerAccess";
 import {
   assignBackerGift,
   countUnassignedCodes,
   getGiftShopUrl,
   GIFT_POOL_LOW_WATER,
+  listBackersWithoutGift,
   listWaitingBackers,
   MAX_IMPORT_CODES,
   parseGiftCodeLines,
@@ -41,6 +42,15 @@ import type { Id } from "./_generated/dataModel";
 /** How many recent assignments the desk's list shows. */
 const RECENT_ASSIGNED = 200;
 
+/** Whether the caller manages the gift codes — decides whether the Giving
+ *  desk shows the Gift codes button at all, on any chapter's view. The pool
+ *  is shared by every chapter, so it's one answer everywhere. */
+export const canManageGiftCodes = query({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) => await hasPortalAdmin(ctx, "central"),
+});
+
 export const giftCodeSummary = query({
   args: {},
   returns: v.object({
@@ -48,6 +58,15 @@ export const giftCodeSummary = query({
     lowWater: v.number(),
     shopUrl: v.union(v.string(), v.null()),
     waiting: v.array(v.object({ email: v.string(), name: v.string() })),
+    // Current backers who can't get a code yet, and why — so every backer is
+    // accounted for on the screen.
+    blocked: v.array(
+      v.object({
+        donorId: v.id("donors"),
+        name: v.string(),
+        reason: v.union(v.literal("no_email"), v.literal("unpaid")),
+      }),
+    ),
     assigned: v.array(
       v.object({
         code: v.string(),
@@ -60,7 +79,7 @@ export const giftCodeSummary = query({
   handler: async (ctx) => {
     await requirePortalAdmin(ctx, "central");
     const available = await countUnassignedCodes(ctx);
-    const waiting = await listWaitingBackers(ctx);
+    const { waiting, blocked } = await listBackersWithoutGift(ctx);
     const assignedRows = await ctx.db
       .query("backerGiftCodes")
       .withIndex("by_assignedAt", (q) => q.gt("assignedAt", 0))
@@ -71,6 +90,7 @@ export const giftCodeSummary = query({
       lowWater: GIFT_POOL_LOW_WATER,
       shopUrl: await getGiftShopUrl(ctx),
       waiting: waiting.map((w) => ({ email: w.email, name: w.name })),
+      blocked,
       assigned: assignedRows.map((r) => ({
         code: r.code,
         email: r.assignedEmail ?? "",

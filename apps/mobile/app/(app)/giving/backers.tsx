@@ -168,10 +168,11 @@ function BackersBody({
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortState>({ key: "since", direction: "desc" });
   const [detailPledge, setDetailPledge] = useState<PledgeRow | null>(null);
-  // The backer thank-you gift codes (`backerGifts.ts`) are one org-wide pool,
-  // so the affordance shows at the central lens for a manager only; the
-  // server re-checks regardless.
+  // The backer thank-you gift codes (`backerGifts.ts`) are ONE pool shared by
+  // every chapter, so the button shows on every chapter's view — to whoever
+  // manages the codes, whichever lens they're on. The server re-checks.
   const [giftCodesOpen, setGiftCodesOpen] = useState(false);
+  const canManageGiftCodes = useQuery(api.backerGifts.canManageGiftCodes, {}) === true;
   const pledges = useQuery(api.givingPledges.listPledges, { scope }) as
     | PledgeRow[]
     | undefined;
@@ -253,7 +254,7 @@ function BackersBody({
             <Stat label="Active pledges" value={String(groups.activeCount)} />
             <Stat label="Monthly recurring" value={formatCents(groups.monthlyCents)} />
           </View>
-          {canManage && scope === "central" ? (
+          {canManageGiftCodes ? (
             <Button
               title="Gift codes"
               icon="gift"
