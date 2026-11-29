@@ -397,6 +397,57 @@ describe("portalPayload", () => {
     expect(view.ladder).toBeNull();
     expect(view.upcoming).toEqual([]);
   });
+
+  test("'Coming up' leaves out training and cancelled events", async () => {
+    const t = newT();
+    const s = await setupChapter(t);
+    await seedBacker(s, "ada@example.com");
+    await makeSession(s, "ada@example.com", "tok_ada");
+    const day = 24 * 60 * 60 * 1000;
+    await run(s.t, async (ctx) => {
+      const now = Date.now();
+      const eventTypeId = await ctx.db.insert("eventTypes", {
+        chapterId: s.chapterId,
+        name: "Worship Night",
+        slug: "worship-night",
+        version: 1,
+        createdBy: s.userId,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const base = {
+        chapterId: s.chapterId,
+        eventTypeId,
+        templateVersion: 1,
+        createdBy: s.userId,
+        createdAt: now,
+        updatedAt: now,
+      };
+      // The three sandbox/cancelled rows sort FIRST, so a filter applied after
+      // the cap of 3 would leave the real event out.
+      await ctx.db.insert("events", {
+        ...base, name: "Training sandbox", eventDate: now + day,
+        isTraining: true, status: "planning",
+      });
+      await ctx.db.insert("events", {
+        ...base, name: "Cancelled night", eventDate: now + 2 * day,
+        status: "cancelled",
+      });
+      await ctx.db.insert("events", {
+        ...base, name: "Another sandbox", eventDate: now + 3 * day,
+        isTraining: true, status: "ready",
+      });
+      await ctx.db.insert("events", {
+        ...base, name: "Real gathering", eventDate: now + 4 * day,
+        status: "planning",
+      });
+    });
+
+    const view = await t.query(internal.backerPortal.portalPayload, {
+      token: "tok_ada",
+    });
+    expect(view.upcoming.map((e) => e.name)).toEqual(["Real gathering"]);
+  });
 });
 
 // ── Somebody else's pledge ──────────────────────────────────────────────────
