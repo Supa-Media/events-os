@@ -1070,6 +1070,13 @@ export const DEVELOPMENT_SECTIONS: Omit<AcademySection, "order">[] = [
         title: "The desk keeps the pool full",
         text: "The codes are made in Shopify and loaded at Giving → Backers → Gift codes. The screen warns when fewer than 10 are left. Anyone who became a backer while the pool was empty shows as waiting, and \"Give codes\" emails theirs.",
       },
+      {
+        kind: "reveal",
+        prompt:
+          "A backer says their gift code never arrived. Where do you look?",
+        answer:
+          "Giving → Backers → Gift codes. If their email is listed under Given, the code is there and is also on their backer page. If they're under Waiting, the pool was empty or their first month hasn't been paid; load codes and press \"Give codes\".",
+      },
     ],
     quiz: [
       {
