@@ -843,7 +843,8 @@ describe("public territory reads", () => {
       goalCents: 100000,
       revenueCents: 1000,
     });
-    // Two finished — the MOST RECENT must lead, and the older one trail.
+    // Two finished within the month — the MOST RECENT must lead, and the
+    // older one trail.
     await seedEventPage(s, chapterId, {
       name: "Block Party",
       slug: "finished-recent",
@@ -854,6 +855,14 @@ describe("public territory reads", () => {
     await seedEventPage(s, chapterId, {
       name: "Pathway Ball",
       slug: "finished-old",
+      eventDate: now - 20 * day,
+      goalCents: 100000,
+      revenueCents: 1000,
+    });
+    // Finished more than a month ago: off the page entirely.
+    await seedEventPage(s, chapterId, {
+      name: "Field Day",
+      slug: "finished-stale",
       eventDate: now - 90 * day,
       goalCents: 100000,
       revenueCents: 1000,
@@ -915,7 +924,7 @@ describe("public territory reads", () => {
     await seedEventPage(s, chapterId, {
       name: "Bake Sale",
       slug: "under-goal",
-      eventDate: now - 30 * day,
+      eventDate: now - 25 * day,
       goalCents: 50000,
       revenueCents: 49999,
     });
