@@ -128,6 +128,11 @@ const MAX_FUNDRAISERS = 8;
  *  from a chapter that schedules a lot of non-fundraiser gatherings. */
 const EVENT_SCAN_LIMIT_PER_DIRECTION = 50;
 
+/** How long a finished fundraiser stays on the public page. Owner,
+ *  2026-11-30: "fundraisers older than a month should not show up here" —
+ *  Field Day in August next to a December ask read as stale, not as proof. */
+const FINISHED_FUNDRAISER_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
 /** The public fundraiser shape (docs/plans/give-redesign-v3.md §C3). Shared by
  *  `fundraisersForChapter` and `publicTerritoryValidator` so the helper can
  *  never drift from what `getPublicTerritory` promises to return. */
@@ -153,7 +158,9 @@ type PublicFundraiser = {
  * we did the block party." A prospect city with nothing on the calendar looked
  * identical to one that had already run four events — the page could only ever
  * show a promise, never a track record. So finished fundraisers stay, tagged
- * `state: "finished"`, and the renderer decides how to frame them.
+ * `state: "finished"`, and the renderer decides how to frame them — but only
+ * for `FINISHED_FUNDRAISER_WINDOW_MS` (a month). Older than that, a finished
+ * fundraiser reads as stale rather than as proof (owner, 2026-11-30).
  *
  * WHY FINISHED ONES STAY GIVEABLE, INCLUDING MET GOALS (decision D9). Money
  * given against a finished fundraiser lands in the same pot as money given
@@ -240,7 +247,10 @@ async function fundraisersForChapter(
     const pastEvents = await ctx.db
       .query("events")
       .withIndex("by_chapter_date", (q) =>
-        q.eq("chapterId", chapterId).lt("eventDate", now),
+        q
+          .eq("chapterId", chapterId)
+          .gte("eventDate", now - FINISHED_FUNDRAISER_WINDOW_MS)
+          .lt("eventDate", now),
       )
       .order("desc")
       .take(EVENT_SCAN_LIMIT_PER_DIRECTION);
