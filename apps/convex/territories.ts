@@ -204,12 +204,21 @@ async function fundraisersForChapter(
     state: "open" | "finished",
   ): Promise<PublicFundraiser | null> => {
     if (event.isTraining) return null;
+    // A cancelled event is never a fundraiser, whatever its page still says
+    // (Brooklyn's Got Talent, 2026-12-01: cancelled in the app, still on the
+    // New York page asking for money).
+    if (event.status === "cancelled") return null;
     const page = await ctx.db
       .query("eventPages")
       .withIndex("by_event", (q) => q.eq("eventId", event._id))
       .unique();
     if (!page || !page.published) return null;
     if (!page.goalCents || page.goalCents <= 0) return null;
+    // An OPEN ask needs somewhere to give: with donations and tickets both
+    // off, "Give toward this" leads to a page that takes nothing.
+    if (state === "open" && !page.givingEnabled && !page.ticketsEnabled) {
+      return null;
+    }
     const raisedCents =
       page.revenueCents +
       (page.donationsCents ?? 0) +

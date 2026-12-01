@@ -86,6 +86,9 @@ async function seedEventPage(
     revenueCents?: number;
     donationsCents?: number;
     externalGiftsCents?: number;
+    status?: "planning" | "cancelled";
+    /** Defaults on: an open fundraiser needs a way to give. */
+    givingEnabled?: boolean;
   },
 ): Promise<Id<"eventPages">> {
   return run(s.t, async (ctx) => {
@@ -105,7 +108,7 @@ async function seedEventPage(
       templateVersion: 1,
       name: opts.name ?? "Worship Night",
       eventDate: opts.eventDate,
-      status: "planning",
+      status: opts.status ?? "planning",
       createdBy: s.userId,
       createdAt: now,
       updatedAt: now,
@@ -123,6 +126,7 @@ async function seedEventPage(
       donationsCents: opts.donationsCents,
       externalGiftsCents: opts.externalGiftsCents,
       goalCents: opts.goalCents,
+      givingEnabled: opts.givingEnabled ?? true,
       createdBy: s.userId,
       createdAt: now,
       updatedAt: now,
@@ -812,6 +816,41 @@ describe("public territory reads", () => {
     // A future fundraiser is "open", and 10k of a 100k goal is not met.
     expect(eden.state).toBe("open");
     expect(eden.goalMet).toBe(false);
+  });
+
+  test("getPublicTerritory: a cancelled event, or an open one taking no money, is not a fundraiser", async () => {
+    const s = await devDirectorSetup();
+    const id = await s.as.mutation(api.territories.saveTerritory, {
+      name: "Brooklyn",
+      region: "NY",
+      lat: 40.65,
+      lng: -73.95,
+      slug: "brooklyn-ny",
+      publiclyVisible: true,
+    });
+    const chapterId = (await territoryRow(s, id))!.chapterId;
+    const day = 24 * 60 * 60 * 1000;
+    await seedEventPage(s, chapterId, {
+      slug: "cancelled-show",
+      eventDate: Date.now() + 4 * day,
+      goalCents: 150000,
+      status: "cancelled",
+    });
+    await seedEventPage(s, chapterId, {
+      slug: "giving-off",
+      eventDate: Date.now() + 5 * day,
+      goalCents: 150000,
+      givingEnabled: false,
+    });
+    await seedEventPage(s, chapterId, {
+      slug: "real-one",
+      eventDate: Date.now() + 6 * day,
+      goalCents: 150000,
+    });
+    const data = await s.t.query(api.territories.getPublicTerritory, {
+      slug: "brooklyn-ny",
+    });
+    expect(data!.fundraisers.map((f) => f.slug)).toEqual(["real-one"]);
   });
 
   test("getPublicTerritory: fundraisers keeps finished ones, open first then most-recent-finished (C3/D9)", async () => {
