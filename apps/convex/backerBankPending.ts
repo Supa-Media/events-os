@@ -29,6 +29,7 @@ import { renderBankPendingEmail } from "./lib/backerPortalEmails";
 import { writePledgeEvent } from "./lib/givingAudit";
 import type { GivingScope } from "./lib/givingAccess";
 import { recomputeChapterBackerCount } from "./givingPledges";
+import { assignBackerGift, backerEmailFor } from "./lib/backerGifts";
 import { greetingName } from "./lib/backerWelcomeEmail";
 import { backerPortalUrl } from "./lib/siteUrl";
 import { sendEmail } from "./ticketingEmails";
@@ -107,6 +108,31 @@ export const countBankBackerNow = internalMutation({
     });
     await recomputeChapterBackerCount(ctx, pledge.scope as GivingScope);
     return true;
+  },
+});
+
+/**
+ * The other half of the desk exception: hand a vouched-for bank backer their
+ * gift code today instead of on `invoice.paid`. Only for a pledge already
+ * counted by `countBankBackerNow`. Sends the standalone gift email now; the
+ * WELCOME still waits for the money, because it says the first month has been
+ * received. `invoice.paid` later finds the code already assigned and gives
+ * no second one.
+ */
+export const giveGiftCodeNow = internalMutation({
+  args: { pledgeId: v.id("pledges") },
+  returns: v.boolean(),
+  handler: async (ctx, { pledgeId }) => {
+    const pledge = await ctx.db.get(pledgeId);
+    if (!pledge || pledge.status !== "active") return false;
+    if (pledge.bankPendingAt === undefined) return false; // exception only
+    if (pledge.amountCents < BACKER_UNIT_CENTS) return false;
+    const donor = await ctx.db.get(pledge.donorId);
+    if (!donor) return false;
+    const email = await backerEmailFor(ctx, donor);
+    if (!email) return false;
+    const result = await assignBackerGift(ctx, { email, donorId: donor._id });
+    return result?.fresh === true;
   },
 });
 

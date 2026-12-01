@@ -119,6 +119,19 @@ describe("bank-debit backers", () => {
     const pledge = await run(t, (ctx) => ctx.db.get(pledgeId));
     expect(pledge?.status).toBe("active");
     expect(pledge?.announcedAt).toBeUndefined();
+
+    // …and the desk can hand them their code today, once.
+    await run(t, (ctx) =>
+      ctx.db.insert("backerGiftCodes", { code: "PW-ONE", importedAt: Date.now() }),
+    );
+    expect(
+      await t.mutation(internal.backerBankPending.giveGiftCodeNow, { pledgeId }),
+    ).toBe(true);
+    expect(
+      await t.mutation(internal.backerBankPending.giveGiftCodeNow, { pledgeId }),
+    ).toBe(false);
+    const codes = await run(t, (ctx) => ctx.db.query("backerGiftCodes").collect());
+    expect(codes[0].assignedEmail).toBe("aj@example.com");
   });
 
   test("the email links the portal and promises the code, never a reply", () => {
