@@ -820,6 +820,12 @@ export const startPledgeCheckout = action({
     // Propagate the pledge id onto the subscription so subscription.* webhooks
     // (which carry no session) can also resolve to this pledge.
     body.set("subscription_data[metadata][pledgeId]", String(prepared.pledgeId));
+    // Said again on Stripe's own page, where the rail is actually picked: a
+    // bank-paid backer waits days to be counted (AJ, 2026-12-01).
+    body.set(
+      "custom_text[submit][message]",
+      "Paying by card counts you as a backer right away. A bank transfer takes about 2-4 business days to clear, and you're counted (and sent your gift code) once it does.",
+    );
 
     const response = await fetch(`${STRIPE_API}/checkout/sessions`, {
       method: "POST",

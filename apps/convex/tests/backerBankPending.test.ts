@@ -3,6 +3,7 @@ import { api, internal } from "../_generated/api";
 import { newT, run, setupChapter } from "./setup.helpers";
 import type { Id } from "../_generated/dataModel";
 import { renderBankPendingEmail } from "../lib/backerPortalEmails";
+import { monthlyGiveFormHtml } from "../lib/givePageSections";
 
 /**
  * A backer paying by BANK DEBIT finishes checkout days before the money moves
@@ -99,5 +100,11 @@ describe("bank-debit backers", () => {
     expect(html).toContain("https://publicworship.life/backer");
     expect(html).toContain("gift code");
     expect(html.toLowerCase()).not.toContain("reply");
+  });
+
+  test("the backing form says a card counts right away and a bank takes days", () => {
+    const html = monthlyGiveFormHtml([5000]);
+    expect(html).toContain("counts you as a backer right away");
+    expect(html).toContain("2&ndash;4 business days");
   });
 });
