@@ -929,7 +929,8 @@ describe("give city page (launched / founding)", () => {
       LAUNCHED_TERRITORY, STATS, SITE, "success", null, WALL,
     );
     expect(html).toMatch(/you're backing New York/);
-    expect(html).toContain("receipt is on its way");
+    expect(html).toContain("as soon as your first month goes through");
+    expect(html).not.toContain("receipt is on its way");
   });
 
   test("a canceled checkout is not treated as a gift", () => {
