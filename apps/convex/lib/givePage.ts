@@ -82,6 +82,8 @@ export type PublicTerritoryData = {
   slug: string;
   stage: TerritoryStage;
   backerCount: number;
+  /** Backers whose first bank payment is still clearing (not in the count). */
+  clearingBackers?: number;
   targetBackers: number;
   story: string | null;
   /** Whether an uploaded share-card image exists (→ emit `og:image`). */
@@ -763,7 +765,7 @@ export function renderGiveTerritoryPage(
       : "";
   const thankYou =
     pledgeParam === "success"
-      ? `<div class="thankyou success">🙏 Thank you — you're backing ${esc(data.name)}! A receipt is on its way to your inbox.</div>`
+      ? `<div class="thankyou success">🙏 Thank you — you're backing ${esc(data.name)}! We'll email you as soon as your first month goes through.</div>`
       : pledgeParam === "canceled"
         ? `<div class="thankyou canceled">Checkout canceled — ${esc(data.name)} is still waiting for you whenever you're ready.</div>`
         : pledgeParam === "donated"
@@ -848,6 +850,7 @@ ${BASE_CSS}${GIVE_CSS}
 
   <div class="progress-card">
     <div class="progress-count"><b>${data.backerCount}</b> of ${data.targetBackers} backers</div>
+    ${data.clearingBackers ? `<div class="progress-sub">+ ${data.clearingBackers} more whose bank payment is still clearing</div>` : ""}
     <div class="progress-sub">Monthly backers funding the five-person volunteer team here.</div>
     <div class="progress-track"><div class="progress-fill" style="width:${progressPct}%"></div></div>
     ${nextCallout}

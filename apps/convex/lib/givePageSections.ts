@@ -99,6 +99,12 @@ function payMethodNoteHtml(): string {
   return `<p class="paynote">You can give by card or bank transfer. Bank transfers take about 2&ndash;4 business days to clear &mdash; we'll email you either way.</p>`;
 }
 
+/** The monthly form's version: a bank-paid backer isn't counted, and gets no
+ *  gift code, until the first month clears — say so before they choose. */
+function backerPayMethodNoteHtml(): string {
+  return `<p class="paynote">Paying by card counts you as a backer right away. A bank transfer takes about 2&ndash;4 business days to clear, and you're counted (and sent your gift code) once it does.</p>`;
+}
+
 /**
  * "How do you plan to pay?" — asked HERE, so the fee can be quoted at the
  * right rate.
@@ -247,7 +253,7 @@ export function monthlyGiveFormHtml(presetsCents: readonly number[]): string {
   <div class="fld"><label for="gc_monthly_email">Email</label><input id="gc_monthly_email" type="email" autocomplete="email" placeholder="you@example.com"></div>
   ${giveFormExtrasHtml("gc_monthly")}
   <button type="submit" class="submitbtn" id="gc_monthly_submit">Back this city</button>
-  ${payMethodNoteHtml()}
+  ${backerPayMethodNoteHtml()}
   <div class="formerr" id="gc_monthly_err"></div>
   <div class="formok" id="gc_monthly_ok"></div>
 </form>`;

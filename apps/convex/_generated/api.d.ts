@@ -20,6 +20,7 @@ import type * as audiences from "../audiences.js";
 import type * as auth from "../auth.js";
 import type * as backerMilestones from "../backerMilestones.js";
 import type * as backerCatchUpBackfill from "../backerCatchUpBackfill.js";
+import type * as backerBankPending from "../backerBankPending.js";
 import type * as backerGifts from "../backerGifts.js";
 import type * as backerInvoiceRecovery from "../backerInvoiceRecovery.js";
 import type * as backerPortal from "../backerPortal.js";
@@ -528,6 +529,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   backerMilestones: typeof backerMilestones;
   backerCatchUpBackfill: typeof backerCatchUpBackfill;
+  backerBankPending: typeof backerBankPending;
   backerGifts: typeof backerGifts;
   backerInvoiceRecovery: typeof backerInvoiceRecovery;
   backerPortal: typeof backerPortal;

@@ -1454,6 +1454,22 @@ http.route({
                 : undefined,
           });
         }
+        // A BACKER paying by bank debit. The pledge stays `incomplete` (not
+        // counted, no gift code) until `invoice.paid`, but they're told it's
+        // on its way and the city page shows them as clearing. See
+        // `backerBankPending.ts`.
+        if (obj.metadata?.pledgeId) {
+          await ctx.runMutation(
+            internal.backerBankPending.markPledgeBankPending,
+            {
+              pledgeId: obj.metadata.pledgeId,
+              ...(obj.customer ? { stripeCustomerId: obj.customer } : {}),
+              ...(obj.subscription
+                ? { stripeSubscriptionId: obj.subscription }
+                : {}),
+            },
+          );
+        }
         await ctx.runMutation(internal.givingPending.recordPendingGift, {
           sessionId,
           amountTotalCents: obj.amount_total ?? 0,
