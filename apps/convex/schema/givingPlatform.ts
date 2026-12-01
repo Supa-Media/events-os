@@ -955,6 +955,15 @@ export const pledges = defineTable({
   stripeCustomerId: v.optional(v.string()),
   stripeSubscriptionId: v.optional(v.string()),
   externalRef: v.optional(v.string()), // Givebutter recurrence id (import dedup)
+  /**
+   * When the backer finished checkout paying by BANK DEBIT (ACH), whose first
+   * month takes days to clear. The pledge stays `incomplete` and out of the
+   * backer count until `invoice.paid`, but this stamp lets the public city page
+   * show them as "clearing" and gates the one "your bank payment is on its
+   * way" email (`givingPledges.markPledgeBankPending`). Never cleared: the
+   * status says whether it is still clearing.
+   */
+  bankPendingAt: v.optional(v.number()),
   startedAt: v.optional(v.number()), // when the subscription first went active
   canceledAt: v.optional(v.number()),
   currentPeriodEnd: v.optional(v.number()), // synced from the subscription

@@ -43,6 +43,7 @@ import { getChapterIdOrNull, requireUserId } from "./lib/context";
 import { getFinanceRole } from "./lib/finance";
 import { TERRITORY_STAGES } from "./schema/territories";
 import { MAX_MILESTONES } from "./backerMilestones";
+import { clearingBackerCount } from "./backerBankPending";
 import { buildChapterRolesAndTemplates } from "./lib/seed/templates";
 
 const stageValidator = v.union(...TERRITORY_STAGES.map((s) => v.literal(s)));
@@ -839,6 +840,9 @@ const publicTerritoryValidator = v.union(
     slug: v.string(),
     stage: stageValidator,
     backerCount: v.number(),
+    // Backers whose first bank payment is still clearing — shown beside the
+    // count, never in it (`backerBankPending.ts`).
+    clearingBackers: v.number(),
     targetBackers: v.number(),
     story: v.union(v.string(), v.null()),
     // Whether a share-card image is set — the page emits an `og:image`
@@ -972,6 +976,7 @@ export const getPublicTerritory = query({
       slug: territory.slug,
       stage: territory.stage,
       backerCount,
+      clearingBackers: await clearingBackerCount(ctx, territory.chapterId),
       targetBackers: territory.targetBackers,
       story: territory.story ?? null,
       hasOgImage: territory.ogImageStorageId != null,

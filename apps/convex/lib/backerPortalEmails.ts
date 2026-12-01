@@ -134,3 +134,50 @@ export function renderPaymentFailedEmail(payload: PaymentFailedPayload): {
     ),
   };
 }
+
+/**
+ * A backer who paid by BANK DEBIT: the checkout is done, the money isn't.
+ *
+ * A card backer hears from us within seconds (the welcome, with the gift
+ * code). A bank-debit backer's first month takes days to clear, and until it
+ * does they are neither counted nor sent a code — so without this email they
+ * finish checkout, read "you're backing New York!", and then hear nothing at
+ * all (AJ, 2026-12-01). This says what is happening and what comes next.
+ */
+export function renderBankPendingEmail(payload: {
+  firstName: string;
+  monthlyCents: number;
+  chapterName: string | null;
+  isBacker: boolean;
+  portalUrl: string | null;
+}): { subject: string; html: string } {
+  const city = payload.chapterName ?? "Public Worship";
+  const amount = `${formatCents(payload.monthlyCents)}/month`;
+  const lead = payload.isBacker
+    ? `You're backing <b>${esc(city)}</b> at <b>${esc(amount)}</b>.`
+    : `You're giving <b>${esc(amount)}</b> to <b>${esc(city)}</b>.`;
+  const next = payload.isBacker
+    ? `As soon as it clears, we'll send your welcome email with your thank-you gift code for the store, and you'll count toward ${esc(city)}'s backers.`
+    : `As soon as it clears, we'll email you to say it landed.`;
+  return {
+    subject: payload.isBacker
+      ? `You're backing ${city}. Your bank payment is on its way`
+      : `Your monthly gift to ${city} is on its way`,
+    html: emailShell(
+      [
+        emailHeading(`Thank you, ${esc(payload.firstName)} 🙏`, { size: 26 }),
+        emailParagraph(
+          `${lead} You paid by bank transfer, and banks take about <b>2–4 business days</b> to clear the first payment, so it won't show as complete right away. That's normal, and there's nothing for you to do.`,
+          { margin: "0 0 16px" },
+        ),
+        emailPanel(emailParagraph(next, { margin: "0" }), { margin: "0 0 20px" }),
+        // Never "reply to this email": replies aren't a channel anyone works.
+        payload.portalUrl
+          ? emailButton(payload.portalUrl, "Your backer page")
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    ),
+  };
+}
