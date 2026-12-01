@@ -933,6 +933,16 @@ describe("give city page (launched / founding)", () => {
     expect(html).not.toContain("receipt is on its way");
   });
 
+  test("bank backers still clearing show as '+N on the way' with the reason on hover", () => {
+    const html = renderGiveTerritoryPage(
+      { ...LAUNCHED_TERRITORY, clearingBackers: 1 }, STATS, SITE, null, null, WALL,
+    );
+    expect(html).toContain("+1 on the way");
+    expect(html).toContain("This backer is paying by bank, so it takes a few days to clear.");
+    const none = renderGiveTerritoryPage(LAUNCHED_TERRITORY, STATS, SITE, null, null, WALL);
+    expect(none).not.toContain("on the way</span>");
+  });
+
   test("a canceled checkout is not treated as a gift", () => {
     const html = renderGiveTerritoryPage(
       LAUNCHED_TERRITORY, STATS, SITE, "canceled", null, WALL,

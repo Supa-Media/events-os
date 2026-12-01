@@ -404,6 +404,18 @@ function monthAbbr(key: string): string {
  * rendered while the territory is pre-launch (`launchFund` non-null) — a
  * launched territory funds itself and shows the launched state as before.
  */
+/** "+N on the way" beside the backer count: backers paying by bank whose
+ *  first month hasn't cleared. Not in the count; the reason shows on hover
+ *  or tap (tabindex makes it focusable on touch screens). */
+function clearingTagHtml(n: number): string {
+  if (n <= 0) return "";
+  const why =
+    n === 1
+      ? "This backer is paying by bank, so it takes a few days to clear."
+      : "These backers are paying by bank, so it takes a few days to clear.";
+  return ` <span class="clearing-tag" tabindex="0" title="${esc(why)}" data-why="${esc(why)}">+${n} on the way</span>`;
+}
+
 function launchFundModuleHtml(fund: NonNullable<PublicTerritoryData["launchFund"]>): string {
   const pct =
     fund.targetCents > 0
@@ -849,8 +861,7 @@ ${BASE_CSS}${GIVE_CSS}
   </div>
 
   <div class="progress-card">
-    <div class="progress-count"><b>${data.backerCount}</b> of ${data.targetBackers} backers</div>
-    ${data.clearingBackers ? `<div class="progress-sub">+ ${data.clearingBackers} more whose bank payment is still clearing</div>` : ""}
+    <div class="progress-count"><b>${data.backerCount}</b> of ${data.targetBackers} backers${clearingTagHtml(data.clearingBackers ?? 0)}</div>
     <div class="progress-sub">Monthly backers funding the five-person volunteer team here.</div>
     <div class="progress-track"><div class="progress-fill" style="width:${progressPct}%"></div></div>
     ${nextCallout}
