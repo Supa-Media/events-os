@@ -111,6 +111,8 @@ section{margin-bottom:32px}
   padding:22px 24px;margin-bottom:24px;box-shadow:var(--shadow)}
 .progress-count{font-family:'Corben',Georgia,serif;font-size:26px;margin-bottom:2px}
 .progress-count b{color:var(--accent)}
+.clearing-tag{position:relative;font-family:inherit;font-size:15px;color:var(--muted);text-decoration:underline dotted;text-underline-offset:3px;cursor:help;white-space:nowrap}
+.clearing-tag:hover::after,.clearing-tag:focus::after{content:attr(data-why);position:absolute;left:0;top:calc(100% + 6px);z-index:5;width:220px;white-space:normal;font-size:12.5px;line-height:1.4;padding:8px 10px;border-radius:8px;background:#222;color:#fff;text-decoration:none}
 .progress-sub{font-size:13.5px;color:var(--muted);margin-bottom:14px}
 .progress-track{height:12px;border-radius:999px;background:var(--sunken);overflow:hidden}
 .progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-hover));

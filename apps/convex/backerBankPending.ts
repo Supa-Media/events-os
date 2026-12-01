@@ -26,6 +26,9 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { renderBankPendingEmail } from "./lib/backerPortalEmails";
+import { writePledgeEvent } from "./lib/givingAudit";
+import type { GivingScope } from "./lib/givingAccess";
+import { recomputeChapterBackerCount } from "./givingPledges";
 import { greetingName } from "./lib/backerWelcomeEmail";
 import { backerPortalUrl } from "./lib/siteUrl";
 import { sendEmail } from "./ticketingEmails";
@@ -69,6 +72,40 @@ export const markPledgeBankPending = internalMutation({
       internal.backerBankPending.sendBankPendingEmail,
       { pledgeId },
     );
+    return true;
+  },
+});
+
+/**
+ * A DESK EXCEPTION, run by hand: count one bank-paying backer before their
+ * first month clears, because the desk vouches for them (AJ Okey-Uche, New
+ * York, 2026-12-01, on the owner's word).
+ *
+ * Moves the pledge to `active` and recounts, and sends NOTHING: the welcome
+ * and the gift code still wait for `invoice.paid`, which is where
+ * `recordPledgeInvoice` sees the first gift and claims the announcement.
+ * Never called by code — the rule for everyone else is unchanged.
+ */
+export const countBankBackerNow = internalMutation({
+  args: { pledgeId: v.id("pledges"), note: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { pledgeId, note }) => {
+    const pledge = await ctx.db.get(pledgeId);
+    if (!pledge || pledge.status !== "incomplete") return false;
+    if (pledge.bankPendingAt === undefined) return false; // bank backers only
+    await ctx.db.patch(pledgeId, {
+      status: "active",
+      startedAt: pledge.startedAt ?? Date.now(),
+    });
+    await writePledgeEvent(ctx, {
+      pledgeId,
+      scope: pledge.scope as GivingScope,
+      kind: "status",
+      from: "Incomplete",
+      to: "Active",
+      note,
+    });
+    await recomputeChapterBackerCount(ctx, pledge.scope as GivingScope);
     return true;
   },
 });
