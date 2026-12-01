@@ -88,6 +88,39 @@ describe("bank-debit backers", () => {
     expect(page?.clearingBackers).toBe(0);
   });
 
+  test("desk exception counts a bank backer now and sends nothing", async () => {
+    const t = newT();
+    const s = await setupChapter(t);
+    const prepared = await t.mutation(internal.givingPledges.preparePledge, {
+      chapterId: s.chapterId,
+      amountCents: 5000,
+      name: "AJ Backer",
+      email: "aj@example.com",
+    });
+    const pledgeId = prepared.pledgeId as Id<"pledges">;
+    // Only a bank backer qualifies.
+    expect(
+      await t.mutation(internal.backerBankPending.countBankBackerNow, {
+        pledgeId,
+        note: "desk exception",
+      }),
+    ).toBe(false);
+    await t.mutation(internal.backerBankPending.markPledgeBankPending, {
+      pledgeId: String(pledgeId),
+    });
+    expect(
+      await t.mutation(internal.backerBankPending.countBankBackerNow, {
+        pledgeId,
+        note: "desk exception",
+      }),
+    ).toBe(true);
+    const chapter = await run(t, (ctx) => ctx.db.get(s.chapterId));
+    expect(chapter?.backerCount).toBe(1);
+    const pledge = await run(t, (ctx) => ctx.db.get(pledgeId));
+    expect(pledge?.status).toBe("active");
+    expect(pledge?.announcedAt).toBeUndefined();
+  });
+
   test("the email links the portal and promises the code, never a reply", () => {
     const { subject, html } = renderBankPendingEmail({
       firstName: "AJ",
