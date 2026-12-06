@@ -460,3 +460,32 @@ export function buildReviewTask(args: {
     `,
   };
 }
+
+/**
+ * To whoever WROTE the agreement, when the contractor signs it. They can't
+ * approve it themselves (separation of duties), so this is a heads-up, not a
+ * task: it says the agreement is back and who has to act next.
+ */
+export function buildSignedNoticeForAuthor(args: {
+  reference: string;
+  payeeName: string;
+  serviceDescription: string;
+  amountCents: number;
+  url: string | null;
+}): { subject: string; html: string } {
+  return {
+    subject: `${args.payeeName} signed: ${usd(args.amountCents)} agreement`,
+    html: `
+      ${emailHeading("Your agreement was signed", { size: 26 })}
+      ${emailParagraph(
+        `${escapeHtml(args.payeeName)} signed the agreement you wrote. It's now in Needs review. You wrote the terms, so someone else has to approve it before any money goes out. We've emailed the people who can.`,
+        { margin: "0 0 16px" },
+      )}
+      ${emailPanel(`
+        ${emailParagraph(`<strong>${escapeHtml(args.payeeName)}</strong> — ${escapeHtml(args.serviceDescription)}`, { margin: "0 0 4px" })}
+        ${emailParagraph(`${usd(args.amountCents)} · ${escapeHtml(args.reference)}`, { margin: "0" })}
+      `)}
+      ${args.url ? emailButtonRow(args.url, "Open it") : ""}
+    `,
+  };
+}

@@ -9,7 +9,8 @@ import {
   disarmCodingPolicy,
   type ChapterSetup,
 } from "./setup.helpers";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
+import { SUPERUSER_EMAILS } from "../lib/superuser";
 import type { Id } from "../_generated/dataModel";
 
 /**
@@ -572,5 +573,38 @@ describe("the contractor's link works for central", () => {
     // The reserved segment wins, so one scope's agreements can never be served
     // under another's name.
     expect(resolved!.chapterId).toBe("central");
+  });
+});
+
+// ── Who hears that a signed agreement is waiting ────────────────────────────
+// 2026-12-06: CP-8JRDX2 was written by central's only finance manager. When the
+// contractor signed, the reviewer list (finance managers minus the author)
+// came out empty, so nobody was emailed.
+describe("review notices for a central agreement", () => {
+  test("its author as the only manager: superusers are asked, author gets a heads-up", async () => {
+    const { s, centralBudgetId } = await setup();
+    const { contractorPaymentId } = await s.as.mutation(
+      api.contractorPayments.createAgreement,
+      { ...AGREEMENT, scope: "central", budgetId: centralBudgetId },
+    );
+    const out = await s.t.query(internal.contractorPayments.reviewerRecipients, {
+      contractorPaymentId,
+    });
+    expect(out.emails).toEqual([...SUPERUSER_EMAILS]);
+    expect(out.authorEmail).toBe(s.email.toLowerCase());
+  });
+
+  test("another manager exists: they are asked, not the superusers or the author", async () => {
+    const { s, centralBudgetId } = await setup();
+    await seedCentralApprover(s);
+    const { contractorPaymentId } = await s.as.mutation(
+      api.contractorPayments.createAgreement,
+      { ...AGREEMENT, scope: "central", budgetId: centralBudgetId },
+    );
+    const out = await s.t.query(internal.contractorPayments.reviewerRecipients, {
+      contractorPaymentId,
+    });
+    expect(out.emails).toEqual(["fm@publicworship.life"]);
+    expect(out.authorEmail).toBe(s.email.toLowerCase());
   });
 });
