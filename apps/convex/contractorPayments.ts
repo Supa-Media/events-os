@@ -110,13 +110,14 @@ import {
   buildPaidNotice,
   buildInstallmentPaidNotice,
   buildReviewTask,
+  buildSignedNoticeForAuthor,
 } from "./lib/contractorPaymentEmails";
+import { contractorReviewRecipients } from "./lib/contractorReviewRecipients";
 import {
   resolveCallerPersonId,
   resolveActorPersonId,
   assertSeparationOfDuties,
   defaultFundId,
-  listChapterFinanceManagerPersonIds,
   type FinanceScope,
 } from "./lib/finance";
 import {
@@ -1735,36 +1736,23 @@ export const markPaidNoticeSent = internalMutation({
 });
 
 /**
- * Treasurers to email about a payment awaiting review, as addresses.
- *
- * Recipients are the chapter's finance managers unioned with central's
- * (`listChapterFinanceManagerPersonIds` already spans both scopes) — the
- * founder's "make sure we're emailing treasurers on what they need to do".
- * Placeholder rows and the submitter themselves are skipped: nobody needs a
- * task email telling them to review the thing they just filed.
+ * Who to email about a payment awaiting review, as addresses. The rule lives
+ * in `lib/contractorReviewRecipients.ts`: everyone who could approve it minus
+ * whoever separation of duties stops, falling back to the superusers when that
+ * leaves nobody, plus the author separately for a heads-up.
  */
 export const reviewerRecipients = internalQuery({
   args: { contractorPaymentId: v.id("contractorPayments") },
   handler: async (ctx, { contractorPaymentId }) => {
     const row = await ctx.db.get(contractorPaymentId);
-    if (!row) return { emails: [], payment: null };
-    const personIds = await listChapterFinanceManagerPersonIds(
+    if (!row) return { emails: [], authorEmail: null, payment: null };
+    const { reviewers, authorEmail } = await contractorReviewRecipients(
       ctx,
-      row.chapterId,
+      row,
     );
-    const emails: string[] = [];
-    const seen = new Set<string>();
-    for (const personId of personIds) {
-      if (row.createdByPersonId && personId === row.createdByPersonId) continue;
-      const person = await ctx.db.get(personId);
-      if (!person || person.isPlaceholder === true) continue;
-      const email = normalizeEmail(person.email);
-      if (!email || seen.has(email)) continue;
-      seen.add(email);
-      emails.push(email);
-    }
     return {
-      emails,
+      emails: reviewers,
+      authorEmail,
       payment: {
         _id: row._id,
         reference: contractorReferenceFor(row._id),
@@ -2924,6 +2912,7 @@ export const sendSubmittedNotices = internalAction({
       await ctx.runAction(internal.contractorPayments.sendReviewTasks, {
         contractorPaymentId,
         escalated: false,
+        notifyAuthor: true,
       });
     } catch (err) {
       console.error("[contractorPayments] submitted notices failed", err);
@@ -2940,15 +2929,46 @@ export const sendReviewTasks = internalAction({
     contractorPaymentId: v.id("contractorPayments"),
     escalated: v.boolean(),
     waitingDays: v.optional(v.number()),
+    // On the submission itself (not the nudges), also tell the author that
+    // their agreement came back signed.
+    notifyAuthor: v.optional(v.boolean()),
   },
-  handler: async (ctx, { contractorPaymentId, escalated, waitingDays }) => {
+  handler: async (
+    ctx,
+    { contractorPaymentId, escalated, waitingDays, notifyAuthor },
+  ) => {
     try {
-      const { emails, payment } = await ctx.runQuery(
+      const { emails, authorEmail, payment } = await ctx.runQuery(
         internal.contractorPayments.reviewerRecipients,
         { contractorPaymentId },
       );
-      if (!payment || emails.length === 0) return null;
+      if (!payment) return null;
       const url = appUrl(`/finances/payments/${contractorPaymentId}`);
+      if (notifyAuthor && authorEmail) {
+        try {
+          const notice = buildSignedNoticeForAuthor({
+            reference: payment.reference,
+            payeeName: payment.payeeName,
+            serviceDescription: payment.serviceDescription,
+            amountCents: payment.agreedAmountCents,
+            url,
+          });
+          await sendEmail(ctx, {
+            to: authorEmail,
+            subject: notice.subject,
+            html: emailShell(notice.html),
+          });
+        } catch (err) {
+          console.error("[contractorPayments] author notice failed", err);
+        }
+      }
+      if (emails.length === 0) {
+        console.error(
+          "[contractorPayments] no one to ask for review",
+          payment.reference,
+        );
+        return null;
+      }
       const { subject, html } = buildReviewTask({
         reference: payment.reference,
         payeeName: payment.payeeName,
