@@ -3,6 +3,7 @@ import { newT, run } from "./setup.helpers";
 import { runLedgerPublishToTreasurers } from "../migrations/0097_ledger_publish_to_treasurers";
 import { runRestoreLedgerPublishEdCd } from "../migrations/0098_restore_ledger_publish_ed_cd";
 import { runChapterDirectorHiringView } from "../migrations/0099_chapter_director_hiring_view";
+import { runEdContractorApprove } from "../migrations/0100_ed_contractor_approve";
 
 /**
  * 0097 — `finance.ledger.publish` onto chapter Treasurers.
@@ -101,5 +102,27 @@ describe("0099_chapter_director_hiring_view", () => {
     });
     expect(await capsOf(t, cd)).toEqual(["finance.view", "hiring.view"]);
     expect(await capsOf(t, tr)).toEqual(["finance.edit"]);
+  });
+});
+
+describe("0100_ed_contractor_approve", () => {
+  test("adds finance.contractors.approve to Executive Director rows only, once", async () => {
+    const t = newT();
+    const ed = await seedSeat(t, "executive_director", ["finance.budgets.approve"]);
+    const fm = await seedSeat(t, "financial_manager", ["finance.edit"]);
+
+    expect(await run(t, (ctx) => runEdContractorApprove(ctx))).toEqual({
+      patched: 1,
+      skipped: 0,
+    });
+    expect(await run(t, (ctx) => runEdContractorApprove(ctx))).toEqual({
+      patched: 0,
+      skipped: 1,
+    });
+    expect(await capsOf(t, ed)).toEqual([
+      "finance.budgets.approve",
+      "finance.contractors.approve",
+    ]);
+    expect(await capsOf(t, fm)).toEqual(["finance.edit"]);
   });
 });

@@ -154,6 +154,7 @@ import {
   requireContractorTaxDocView,
   hasContractorPaymentsCompose,
   hasContractorPaymentsApprove,
+  hasContractorPaymentsPay,
   hasContractorTaxDocView,
 } from "./lib/contractorPaymentsAccess";
 
@@ -1229,6 +1230,9 @@ export const get = query({
 
     const canCompose = await hasContractorPaymentsCompose(ctx, chapterId);
     const canApprove = await hasContractorPaymentsApprove(ctx, chapterId);
+    // Deciding and paying are different desks: the ED may approve but the
+    // money is sent by finance.
+    const canPay = await hasContractorPaymentsPay(ctx, chapterId);
     const canViewTaxDoc = await hasContractorTaxDocView(ctx, chapterId);
 
     const taxDoc = await taxDocFor(ctx, row!);
@@ -1293,6 +1297,7 @@ export const get = query({
       token: canCompose ? row!.token : undefined,
       canCompose,
       canApprove,
+      canPay,
       canViewTaxDoc,
       // The contractor's own invoice, when they attached one. Metadata only,
       // same posture as the tax document — opening it is `viewInvoice`.
@@ -2912,7 +2917,6 @@ export const sendSubmittedNotices = internalAction({
       await ctx.runAction(internal.contractorPayments.sendReviewTasks, {
         contractorPaymentId,
         escalated: false,
-        notifyAuthor: true,
       });
     } catch (err) {
       console.error("[contractorPayments] submitted notices failed", err);
@@ -2929,14 +2933,8 @@ export const sendReviewTasks = internalAction({
     contractorPaymentId: v.id("contractorPayments"),
     escalated: v.boolean(),
     waitingDays: v.optional(v.number()),
-    // On the submission itself (not the nudges), also tell the author that
-    // their agreement came back signed.
-    notifyAuthor: v.optional(v.boolean()),
   },
-  handler: async (
-    ctx,
-    { contractorPaymentId, escalated, waitingDays, notifyAuthor },
-  ) => {
+  handler: async (ctx, { contractorPaymentId, escalated, waitingDays }) => {
     try {
       const { emails, authorEmail, payment } = await ctx.runQuery(
         internal.contractorPayments.reviewerRecipients,
@@ -2944,7 +2942,9 @@ export const sendReviewTasks = internalAction({
       );
       if (!payment) return null;
       const url = appUrl(`/finances/payments/${contractorPaymentId}`);
-      if (notifyAuthor && authorEmail) {
+      // The author hears on the signature and on every reminder, though they
+      // can't approve it themselves (founder, 2026-12-06).
+      if (authorEmail) {
         try {
           const notice = buildSignedNoticeForAuthor({
             reference: payment.reference,
@@ -2952,6 +2952,7 @@ export const sendReviewTasks = internalAction({
             serviceDescription: payment.serviceDescription,
             amountCents: payment.agreedAmountCents,
             url,
+            waitingDays,
           });
           await sendEmail(ctx, {
             to: authorEmail,

@@ -159,6 +159,9 @@ export const SEAT_DEFS: Record<SeatId, SeatDef> = {
     capabilities: [
       "finance.accounts.view",
       "finance.budgets.approve",
+      // Founder, 2026-12-06: the ED approves contractor payments (paying them
+      // out stays with the Financial Manager).
+      "finance.contractors.approve",
       // The ED speaks for the org, so the ED may publish its books.
       "finance.ledger.publish",
       "org.chart.edit",

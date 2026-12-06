@@ -117,6 +117,7 @@ import { peopleAssociateAndOperationsTeam } from "./0096_people_associate_and_op
 import { ledgerPublishToTreasurers } from "./0097_ledger_publish_to_treasurers";
 import { restoreLedgerPublishEdCd } from "./0098_restore_ledger_publish_ed_cd";
 import { chapterDirectorHiringView } from "./0099_chapter_director_hiring_view";
+import { edContractorApprove } from "./0100_ed_contractor_approve";
 
 /** One registered migration: a stable `name` (the ledger key) + its effect. */
 export type Migration = {
@@ -604,4 +605,7 @@ export const MIGRATIONS: Migration[] = [
   // 0099: `hiring.view` onto the Chapter Director rows — a chapter's slice of
   // the applications. See the file.
   chapterDirectorHiringView,
+  // 0100: `finance.contractors.approve` onto the Executive Director rows, so
+  // the ED can approve contractor payments. See the file.
+  edContractorApprove,
 ];

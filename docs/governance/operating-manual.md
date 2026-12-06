@@ -75,7 +75,7 @@ update these tables, `governance.test.ts` fails.
 
 | Seat | Reports to | Holders | Powers granted |
 |---|---|---|---|
-| Executive Director | — (chart root) | 1 | `finance.accounts.view`, `finance.budgets.approve`, `finance.ledger.publish`, `org.chart.edit`, `giving.edit`, `email.campaigns.approve`, `data.export`, `hiring.approve`, `marketing.site.edit`, `marketing.list.edit`, `marketing.blog.publish`, `marketing.designs.edit`, `people.academy.edit` |
+| Executive Director | — (chart root) | 1 | `finance.accounts.view`, `finance.budgets.approve`, `finance.contractors.approve`, `finance.ledger.publish`, `org.chart.edit`, `giving.edit`, `email.campaigns.approve`, `data.export`, `hiring.approve`, `marketing.site.edit`, `marketing.list.edit`, `marketing.blog.publish`, `marketing.designs.edit`, `people.academy.edit` |
 | Development Director | Executive Director | 1 | `giving.edit`, `data.export` |
 | Partnership Associate | Development Director | many | `giving.view`, `giving.partners.edit` |
 | Fundraising Associate | Development Director | many | `giving.view`, `giving.partners.edit` |
@@ -212,6 +212,7 @@ A **power** is one named thing a person is allowed to do. The grammar is
 | `finance.cards.view` | See issued cards and their activity |
 | `finance.cards.edit` | Issue, lock, and cancel cards |
 | `finance.budgets.approve` | Approve a budget |
+| `finance.contractors.approve` | Approve, send back, or reject a signed contractor agreement (paying it out stays with finance) |
 | `finance.ledger.publish` | Publish a closed month to the public ledger |
 | `giving.view` | Read the donor CRM at the holder's scope |
 | `giving.edit` | Record, edit, import, and configure giving |
@@ -421,8 +422,8 @@ under the organization's own name; the word "central" is internal vocabulary and
 never appears to a payee.
 
 **Nothing in a schedule pays itself.** A due date makes a payment *due*; it never
-makes it sent. Every payment is released by a person holding the same approval
-authority that a single-payment agreement requires, and the release is recorded
+makes it sent. Every payment is released by a finance manager (the Treasurer or the
+Financial Manager), and the release is recorded
 against them by name — which is what makes "who decided this milestone was met,
 and when?" an answerable question rather than an inference from a bank date.
 
@@ -521,7 +522,7 @@ involved, and the software enforces it where it can.
 | Action | Prepared / requested by | Approved by |
 |---|---|---|
 | Reimbursement | The claimant | Treasurer, or Chapter Director where the claimant is the Treasurer |
-| Contractor payment | Staff or the contractor | Treasurer or Financial Manager — never the requester |
+| Contractor payment | Staff or the contractor | Treasurer, Financial Manager, or Executive Director — never whoever wrote the agreement or is paid by it. Sending the money stays with the Treasurer or Financial Manager |
 | Releasing one payment of a contractor schedule | Whoever judges the milestone met | Treasurer or Financial Manager — never the payee; recorded by name against that payment |
 | Contractor payment from **central** funds | Staff or the contractor | **Central** finance only — a chapter finance role carries no authority over central's money, by design |
 | Partnership agreement | The development desk composes it | **The partner signs it** — there is no staff-side way to mark an agreement signed |

@@ -11,20 +11,23 @@
  * still approve it, the superusers, never appeared on any list at all.
  *
  * Now:
- *   1. Finance managers at the payment's scope and central, minus the author,
- *      the payee, and placeholders. Same as before.
+ *   1. Everyone who may approve: finance managers at the payment's scope and
+ *      central, plus holders of `finance.contractors.approve` (the Executive
+ *      Director, from 2026-12-06). Minus the author, the payee, placeholders.
  *   2. If that leaves nobody, the superusers: they hold manager rights at every
  *      scope (`getFinanceRoleAtScope`), so they are the remaining approvers.
  *      Still never the author or the payee.
- *   3. The author is told separately (`authorEmail`): the contractor signed,
- *      and someone else has to approve it. They wrote the terms, so they want
+ *   3. The author is told separately (`authorEmail`), on the signature AND on
+ *      every reminder (founder, 2026-12-06: "notify the finance manager
+ *      anyways even if they can't approve"): the contractor signed, and
+ *      someone else has to approve it. They wrote the terms, so they want
  *      to know, but they must not get a "needs your approval" task they would
  *      be refused if they acted on.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { normalizeEmail } from "./access";
-import { listChapterFinanceManagerPersonIds } from "./finance";
+import { listContractorApproverPersonIds } from "./contractorPaymentsAccess";
 import { SUPERUSER_EMAILS } from "./superuser";
 
 export type ContractorReviewRecipients = {
@@ -67,10 +70,7 @@ export async function contractorReviewRecipients(
     reviewers.push(email);
   };
 
-  const managerIds = await listChapterFinanceManagerPersonIds(
-    ctx,
-    row.chapterId,
-  );
+  const managerIds = await listContractorApproverPersonIds(ctx, row.chapterId);
   for (const personId of managerIds) {
     if (personId === row.createdByPersonId || personId === row.personId) {
       continue;
@@ -84,7 +84,6 @@ export async function contractorReviewRecipients(
 
   return {
     reviewers,
-    authorEmail:
-      authorEmail && !seen.has(authorEmail) ? authorEmail : null,
+    authorEmail: authorEmail && !seen.has(authorEmail) ? authorEmail : null,
   };
 }
