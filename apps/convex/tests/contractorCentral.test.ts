@@ -608,3 +608,73 @@ describe("review notices for a central agreement", () => {
     expect(out.authorEmail).toBe(s.email.toLowerCase());
   });
 });
+
+// ── The Executive Director approves (2026-12-06) ────────────────────────────
+async function seedExecutiveDirector(s: ChapterSetup): Promise<{
+  as: ReturnType<ChapterSetup["t"]["withIdentity"]>;
+  personId: Id<"people">;
+}> {
+  const email = "ed@publicworship.life";
+  const userId = await run(s.t, (ctx) => ctx.db.insert("users", { email }));
+  await run(s.t, (ctx) =>
+    ctx.db.insert("userChapters", {
+      userId,
+      chapterId: s.chapterId,
+      role: "admin",
+      isActive: true,
+      joinedAt: Date.now(),
+    }),
+  );
+  const personId = await seedPerson(s, {
+    name: "Executive Director",
+    email,
+    userId,
+  });
+  await run(s.t, async (ctx) => {
+    const seatDefId = await ctx.db.insert("seatDefs", {
+      slug: "executive_director",
+      title: "Executive Director",
+      chart: "central",
+      parentSlug: "root",
+      maxHolders: 1,
+      duties: [],
+      capabilities: ["finance.budgets.approve", "finance.contractors.approve"],
+      sortOrder: 0,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    } as never);
+    await ctx.db.insert("seatAssignments", {
+      seatDefId,
+      scope: "central",
+      personId,
+      createdAt: Date.now(),
+    });
+  });
+  return {
+    as: s.t.withIdentity({ subject: `${userId}|session`, issuer: "test" }),
+    personId,
+  };
+}
+
+describe("the Executive Director and contractor payments", () => {
+  test("is asked to review, can open and decide on it, but cannot pay it", async () => {
+    const { s, centralBudgetId } = await setup();
+    const ed = await seedExecutiveDirector(s);
+    const { contractorPaymentId } = await s.as.mutation(
+      api.contractorPayments.createAgreement,
+      { ...AGREEMENT, scope: "central", budgetId: centralBudgetId },
+    );
+
+    const out = await s.t.query(internal.contractorPayments.reviewerRecipients, {
+      contractorPaymentId,
+    });
+    expect(out.emails).toEqual(["ed@publicworship.life"]);
+
+    const detail = await ed.as.query(api.contractorPayments.get, {
+      contractorPaymentId,
+    });
+    expect(detail.canApprove).toBe(true);
+    expect(detail.canPay).toBe(false);
+    expect(detail.canViewTaxDoc).toBe(false);
+  });
+});

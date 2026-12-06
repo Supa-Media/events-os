@@ -1564,7 +1564,7 @@ export const FINANCES_SECTIONS: Omit<AcademySection, "order">[] = [
       {
         kind: "rule",
         title: "You cannot approve your own agreement",
-        text: "The control is separation of duties, not rank. Three checks run: are you the payee on the roster, is your sign-in email the payee's, and did you write this agreement. The third stops whoever set the amount from also releasing the money. The checks run again when the payout goes, since approving and paying can be separate acts.",
+        text: "The control is separation of duties, not rank. Three checks run: are you the payee on the roster, is your sign-in email the payee's, and did you write this agreement. The third stops whoever set the amount from also releasing the money. The checks run again when the payout goes, since approving and paying can be separate acts. A Treasurer, the Financial Manager or the Executive Director can approve; only the first two send the money.",
       },
       {
         kind: "rule",
@@ -1612,7 +1612,7 @@ export const FINANCES_SECTIONS: Omit<AcademySection, "order">[] = [
         options: [
           "You do, since you hold the seat that approves chapter payments",
           "Anyone with a finance manager seat, including you, since you're not the payee",
-          "Someone other than you. The person who wrote the agreement can't approve it, so in practice the central Financial Manager does",
+          "Someone other than you. The person who wrote the agreement can't approve it, so in practice the central Financial Manager or the Executive Director does",
           "The Chapter Director, because chapter money is theirs to sign off on",
         ],
         answerIndex: 2,

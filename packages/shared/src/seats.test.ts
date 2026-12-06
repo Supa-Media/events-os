@@ -227,6 +227,7 @@ describe("spec snapshot (owner-approved taxonomy, 2026-07-16; chapter_director f
     executive_director: [
       "finance.accounts.view",
       "finance.budgets.approve",
+      "finance.contractors.approve",
       "finance.ledger.publish",
       "org.chart.edit",
       "giving.edit",

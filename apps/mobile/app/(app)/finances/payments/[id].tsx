@@ -539,7 +539,7 @@ function PaymentDetail({ id }: { id: Id<"contractorPayments"> }) {
           {schedule?.scheduled ? (
             <ScheduleCard
               schedule={schedule}
-              canPay={payment.canApprove && canPayOut(payment.status)}
+              canPay={payment.canPay && canPayOut(payment.status)}
               onPay={(iid) => handlePayInstallment(payment, iid)}
               onMarkPaid={(iid) => handleMarkInstallmentPaid(payment, iid)}
               onCancelInstallment={handleCancelInstallment}
@@ -614,7 +614,7 @@ function PaymentDetail({ id }: { id: Id<"contractorPayments"> }) {
                 schedule card above — `beginContractorPayout` refuses to send
                 the whole total behind a schedule's back, so offering the button
                 here would only ever produce an error. */}
-            {payment.canApprove &&
+            {payment.canPay &&
             canPayOut(payment.status) &&
             !schedule?.scheduled ? (
               <View className="mt-3 flex-row flex-wrap gap-2">

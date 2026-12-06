@@ -472,13 +472,20 @@ export function buildSignedNoticeForAuthor(args: {
   serviceDescription: string;
   amountCents: number;
   url: string | null;
+  /** Set on a reminder: how long it has been waiting for approval. */
+  waitingDays?: number;
 }): { subject: string; html: string } {
+  const reminder = args.waitingDays != null;
   return {
-    subject: `${args.payeeName} signed: ${usd(args.amountCents)} agreement`,
+    subject: reminder
+      ? `Still waiting for approval (${args.waitingDays} days): ${args.reference} — ${usd(args.amountCents)}`
+      : `${args.payeeName} signed: ${usd(args.amountCents)} agreement`,
     html: `
-      ${emailHeading("Your agreement was signed", { size: 26 })}
+      ${emailHeading(reminder ? "Still waiting for approval" : "Your agreement was signed", { size: 26 })}
       ${emailParagraph(
-        `${escapeHtml(args.payeeName)} signed the agreement you wrote. It's now in Needs review. You wrote the terms, so someone else has to approve it before any money goes out. We've emailed the people who can.`,
+        reminder
+          ? `The agreement you wrote for ${escapeHtml(args.payeeName)} has been waiting ${args.waitingDays} days for approval. You wrote the terms, so someone else has to approve it. We've reminded the people who can.`
+          : `${escapeHtml(args.payeeName)} signed the agreement you wrote. It's now in Needs review. You wrote the terms, so someone else has to approve it before any money goes out. We've emailed the people who can.`,
         { margin: "0 0 16px" },
       )}
       ${emailPanel(`

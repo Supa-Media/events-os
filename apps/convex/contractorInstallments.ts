@@ -59,7 +59,7 @@ import { resolveActorPersonId, type FinanceScope } from "./lib/finance";
 import {
   requireContractorPaymentsView,
   requireContractorPaymentsCompose,
-  requireContractorPaymentsApprove,
+  requireContractorPaymentsPay,
 } from "./lib/contractorPaymentsAccess";
 import { loadSchedule } from "./lib/contractorSchedule";
 
@@ -315,7 +315,7 @@ export const cancelInstallment = mutation({
     // agreement does, and a central agreement has no roster chapter to resolve
     // the caller against. See `contractorPayments.ts#loadForManage`.
     const chapterId: FinanceScope = inst.chapterId;
-    await requireContractorPaymentsApprove(ctx, chapterId);
+    await requireContractorPaymentsPay(ctx, chapterId);
     const row = inst;
 
     const note = reason.trim();

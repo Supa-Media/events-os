@@ -46,8 +46,8 @@
  * ── Areas are earned, not reserved ──────────────────────────────────────────
  *
  * DO NOT add an area speculatively. An area exists only when someone should
- * hold PART of a domain without the whole. Finance has four that earn it
- * (`accounts`, `cards`, `budgets`, `ledger`) and several that don't —
+ * hold PART of a domain without the whole. Finance has five that earn it
+ * (`accounts`, `cards`, `budgets`, `contractors`, `ledger`) and several that don't —
  * reconciling, coding, receipts and sales have no separate holder anywhere in
  * the org, so they are simply `finance.view` / `finance.edit`. A speculative
  * area is not free: it is another string every seat's grant list has to be
@@ -214,6 +214,7 @@ export const POWERS = [
   "finance.cards.view",
   "finance.cards.edit",
   "finance.budgets.approve",
+  "finance.contractors.approve",
   "finance.ledger.publish",
   // ── giving ────────────────────────────────────────────────────────────────
   "giving.view",
@@ -310,6 +311,20 @@ export const POWER_DEFS: Record<Power, PowerDef> = {
     label: "Approve budgets",
     description:
       "Decide on a submitted budget — never one you submitted yourself.",
+  },
+  /** Decide on a contractor payment without keeping the books. Founder,
+   *  2026-12-06: the Executive Director must be able to approve contractor
+   *  payments. `finance.edit` does not grant it (edit never grants approve);
+   *  finance managers approve through their finance rank instead. Paying the
+   *  money out stays with finance. */
+  "finance.contractors.approve": {
+    id: "finance.contractors.approve",
+    domain: "finance",
+    area: "contractors",
+    action: "approve",
+    label: "Approve contractor payments",
+    description:
+      "Approve, send back, or reject a signed contractor agreement — never one you wrote or are paid by.",
   },
   /** The PUBLIC ledger, not the internal books. Deliberately its own leaf that
    *  `finance.edit` does not grant: every other finance power acts on the

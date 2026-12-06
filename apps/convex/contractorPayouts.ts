@@ -47,7 +47,7 @@ import {
   type FinanceScope,
 } from "./lib/finance";
 import { normalizeEmail, getUserEmail } from "./lib/access";
-import { requireContractorPaymentsApprove } from "./lib/contractorPaymentsAccess";
+import { requireContractorPaymentsPay } from "./lib/contractorPaymentsAccess";
 import { increaseEnvForObjectId, increasePost } from "./lib/increaseApi";
 import { getChapterAccountForMode } from "./lib/finance";
 import { readSandbox } from "./financeSettings";
@@ -314,7 +314,7 @@ export const beginContractorPayout = internalMutation({
     // permanently disagreeing. It also made central agreements unpayable by
     // anyone, since no roster person lives in "central".
     const chapterId = row.chapterId;
-    await requireContractorPaymentsApprove(ctx, chapterId);
+    await requireContractorPaymentsPay(ctx, chapterId);
     const payment = row;
 
     if (payment.status !== "approved") {
@@ -652,7 +652,7 @@ export const markPaidManually = mutation({
     // permanently disagreeing. It also made central agreements unpayable by
     // anyone, since no roster person lives in "central".
     const chapterId = row.chapterId;
-    await requireContractorPaymentsApprove(ctx, chapterId);
+    await requireContractorPaymentsPay(ctx, chapterId);
     const payment = row;
 
     const callerPersonId = await resolveActorPersonId(ctx, chapterId);

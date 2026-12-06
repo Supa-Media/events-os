@@ -28,12 +28,85 @@
  * reaches by accident, so a permission wall is the honest answer and the app's
  * `FinanceBoundary` already renders it.
  */
+import { expandPowers, CENTRAL } from "@events-os/shared";
+import type { Id } from "../_generated/dataModel";
 import { QueryCtx } from "../_generated/server";
 import {
   getFinanceRoleAtScope,
+  listChapterFinanceManagerPersonIds,
   requireFinanceRoleAtScope,
   type FinanceScope,
 } from "./finance";
+import { viewerPersonAnywhere } from "./org";
+
+/** The power that lets a seat decide on a contractor payment without keeping
+ *  the books (2026-12-06: the Executive Director). */
+const APPROVE_POWER = "finance.contractors.approve";
+
+/** Bound on seat assignments read per person / per scope — far above any real
+ *  org, the same headroom `lib/seats.ts` uses. */
+const ASSIGNMENT_SCAN_LIMIT = 500;
+
+/**
+ * True iff `personId` holds a seat carrying `finance.contractors.approve` at
+ * `scope` or at central. A central seat reaches every chapter (scope rule 2 in
+ * `powers.ts`), so the ED's central seat covers chapter agreements too.
+ */
+async function holdsContractorApproveSeat(
+  ctx: QueryCtx,
+  personId: Id<"people">,
+  scope: FinanceScope,
+): Promise<boolean> {
+  const assignments = await ctx.db
+    .query("seatAssignments")
+    .withIndex("by_person", (q) => q.eq("personId", personId))
+    .take(ASSIGNMENT_SCAN_LIMIT);
+  for (const a of assignments) {
+    if (a.scope !== scope && a.scope !== CENTRAL) continue;
+    const def = await ctx.db.get(a.seatDefId);
+    if (!def || def.derived) continue;
+    if (expandPowers(def.capabilities).has(APPROVE_POWER)) return true;
+  }
+  return false;
+}
+
+/** Does the CALLER hold the seat power (not the finance-manager rank)? */
+async function callerHoldsContractorApproveSeat(
+  ctx: QueryCtx,
+  scope: FinanceScope,
+): Promise<boolean> {
+  const person = await viewerPersonAnywhere(ctx);
+  if (!person) return false;
+  return await holdsContractorApproveSeat(ctx, person._id, scope);
+}
+
+/**
+ * Everyone who may decide on a contractor payment at `scope`: the finance
+ * managers (chapter + central) plus every holder of
+ * `finance.contractors.approve` at the scope or central. Separation of duties
+ * is the caller's job — this is the rank list, not "who may approve THIS one".
+ */
+export async function listContractorApproverPersonIds(
+  ctx: QueryCtx,
+  scope: FinanceScope,
+): Promise<Set<Id<"people">>> {
+  const ids = await listChapterFinanceManagerPersonIds(ctx, scope);
+  const scopes: FinanceScope[] =
+    scope === CENTRAL ? [CENTRAL] : [scope, CENTRAL];
+  for (const s of scopes) {
+    const assignments = await ctx.db
+      .query("seatAssignments")
+      .withIndex("by_scope", (q) => q.eq("scope", s))
+      .take(ASSIGNMENT_SCAN_LIMIT);
+    for (const a of assignments) {
+      const def = await ctx.db.get(a.seatDefId);
+      if (!def || def.derived) continue;
+      if (expandPowers(def.capabilities).has(APPROVE_POWER))
+        ids.add(a.personId);
+    }
+  }
+  return ids;
+}
 
 /**
  * May the caller see the chapter's contractor payments — the queue, the terms,
@@ -46,6 +119,8 @@ export async function requireContractorPaymentsView(
   ctx: QueryCtx,
   scope: FinanceScope,
 ): Promise<void> {
+  // Whoever may approve a payment may read the queue it sits in.
+  if (await callerHoldsContractorApproveSeat(ctx, scope)) return;
   await requireFinanceRoleAtScope(ctx, scope, "viewer");
 }
 
@@ -80,15 +155,18 @@ export async function hasContractorPaymentsApprove(
   scope: FinanceScope,
 ): Promise<boolean> {
   const access = await getFinanceRoleAtScope(ctx, scope);
-  return access.isManager || access.isCentral;
+  if (access.isManager || access.isCentral) return true;
+  return await callerHoldsContractorApproveSeat(ctx, scope);
 }
 
 /**
- * May the caller approve a contractor payment — the decision that releases an
- * ACH?
+ * May the caller DECIDE on a contractor payment — approve, send back, reject,
+ * or cancel it?
  *
- * TODAY: finance manager (or central reach), which in the chapter chart is the
- * treasurer and the central FM. Deliberately the SAME rank as compose rather
+ * Finance manager (or central reach), which in the chapter chart is the
+ * treasurer and the central FM, OR a seat carrying `finance.contractors.approve`
+ * (founder, 2026-12-06: the Executive Director, who does not keep the books).
+ * Paying it out is a separate gate, `requireContractorPaymentsPay`. Deliberately the SAME rank as compose rather
  * than a higher one: the thing that keeps the composer from approving their own
  * agreement is separation of duties, not rank, and a rank gate here would give
  * a false sense that the SoD check is optional. It is not — every call site
@@ -99,6 +177,29 @@ export async function hasContractorPaymentsApprove(
  * the honest answer to "who are the two parties?"
  */
 export async function requireContractorPaymentsApprove(
+  ctx: QueryCtx,
+  scope: FinanceScope,
+): Promise<void> {
+  if (await callerHoldsContractorApproveSeat(ctx, scope)) return;
+  await requireFinanceRoleAtScope(ctx, scope, "manager");
+}
+
+/** Non-throwing form, for deciding whether to OFFER pay buttons. */
+export async function hasContractorPaymentsPay(
+  ctx: QueryCtx,
+  scope: FinanceScope,
+): Promise<boolean> {
+  const access = await getFinanceRoleAtScope(ctx, scope);
+  return access.isManager || access.isCentral;
+}
+
+/**
+ * May the caller send the money for an approved payment, or change its
+ * schedule? Finance manager only: approving a payment and moving money are
+ * different desks, so `finance.contractors.approve` does NOT reach here.
+ * Graduates to `finance.contractors.pay`.
+ */
+export async function requireContractorPaymentsPay(
   ctx: QueryCtx,
   scope: FinanceScope,
 ): Promise<void> {
