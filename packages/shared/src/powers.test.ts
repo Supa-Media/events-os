@@ -272,6 +272,10 @@ describe("legacy migration", () => {
     expect(unreachable).toEqual([
       "finance.cards.view",
       "finance.cards.edit",
+      // 2026-12-06: the Executive Director approves contractor payments
+      // without keeping the books. Before it, deciding was the finance
+      // manager rank, never a stored string, so nothing maps to it.
+      "finance.contractors.approve",
       "giving.partners.edit",
       // The Hiring desk shipped 2026-08-23 with the public careers page —
       // a whole new domain, so there is no legacy string that could have
@@ -652,8 +656,14 @@ describe("areas are earned, not reserved", () => {
     // for it as a power they could hand to people. It is one string, with no
     // view rung (every member reads the Academy) and no approve rung (every
     // publish is recorded and any version can be restored).
+    //
+    // Raised to 28 on 2026-12-06 for `finance.contractors.approve`. Asked
+    // again: could it live inside `finance.budgets.approve`? No — approving a
+    // budget and approving a payment to a named person are different calls,
+    // and the founder asked for the second only. And not `finance.edit`: the
+    // ED decides on payments but does not keep the books or send money.
     // Kept tight on purpose so the NEXT power trips this again.
-    expect(POWERS.length).toBeLessThanOrEqual(27);
+    expect(POWERS.length).toBeLessThanOrEqual(28);
   });
 });
 
