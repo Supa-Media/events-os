@@ -381,6 +381,7 @@ const REGISTRY_NAMES = [
   "0097_ledger_publish_to_treasurers",
   "0098_restore_ledger_publish_ed_cd",
   "0099_chapter_director_hiring_view",
+  "0100_ed_contractor_approve",
 ];
 const SEEDED_HISTORICAL = [
   "backfillMissingDefaultColumns",
