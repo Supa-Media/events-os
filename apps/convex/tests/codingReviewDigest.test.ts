@@ -697,3 +697,69 @@ describe("reviewer routing — only the assigned reviewer is told (Dev2, 2026-11
     expect(cdRows.Delta.canReview).toBe(true);
   });
 });
+
+describe("notice minutes after submission (Dev2, 2026-12-08)", () => {
+  /** Central book: an FM and an ED, two different people. */
+  async function centralChart() {
+    const s = await seatSetup({ chapterName: "New York" });
+    const fm = await addMember(s, { email: "fm@publicworship.life", name: "Finn Manager" });
+    const ed = await addMember(s, { email: "ed@publicworship.life", name: "Eve Executive" });
+    await assignSeatDirect(s, fm.personId, "financial_manager", "central");
+    await assignSeatDirect(s, ed.personId, "executive_director", "central");
+    return { s, fm, ed };
+  }
+
+  test("a coding submitted just now is mailed to the FM; the ED hears only about the FM's own", async () => {
+    const cap = captureEmails();
+    try {
+      const { s, fm } = await centralChart();
+      await seedSubmitted(s, { ageDays: 0, book: "central", merchantName: "Stuf" });
+      await seedSubmitted(s, {
+        ageDays: 0,
+        book: "central",
+        merchantName: "Shopify",
+        authorPersonId: fm.personId,
+      });
+      const res = await s.t.action(
+        internal.codingReviewNotices.sendNewCodingReviewNotices,
+        {},
+      );
+      expect(res).toEqual({ codings: 2, reviewersEmailed: 2 });
+      const byTo = Object.fromEntries(cap.sent.map((m) => [m.to, m.html]));
+      expect(Object.keys(byTo).sort()).toEqual([
+        "ed@publicworship.life",
+        "fm@publicworship.life",
+      ]);
+      expect(byTo["fm@publicworship.life"]).toContain("Stuf");
+      expect(byTo["fm@publicworship.life"]).not.toContain("Shopify");
+      expect(byTo["ed@publicworship.life"]).toContain("Shopify");
+      expect(byTo["ed@publicworship.life"]).not.toContain("Stuf");
+    } finally {
+      cap.restore();
+    }
+  });
+
+  test("each coding is mailed once: the next run sends nothing, and the daily sweep waits a week", async () => {
+    const cap = captureEmails();
+    try {
+      const { s } = await centralChart();
+      await seedSubmitted(s, { ageDays: 0, book: "central" });
+      await s.t.action(internal.codingReviewNotices.sendNewCodingReviewNotices, {});
+      expect(cap.sent).toHaveLength(1);
+      expect(
+        await s.t.action(internal.codingReviewNotices.sendNewCodingReviewNotices, {}),
+      ).toEqual({ codings: 0, reviewersEmailed: 0 });
+      expect(cap.sent).toHaveLength(1);
+    } finally {
+      cap.restore();
+    }
+  });
+
+  test("an old coding nobody was told about is left to the daily sweep", async () => {
+    const { s } = await centralChart();
+    await seedSubmitted(s, { ageDays: 5, book: "central" });
+    expect(
+      await s.t.mutation(internal.codingReviewNotices.claimNewCodingsForReview, {}),
+    ).toEqual([]);
+  });
+});

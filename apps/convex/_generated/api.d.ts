@@ -40,6 +40,7 @@ import type * as cards from "../cards.js";
 import type * as chaseFollowUps from "../chaseFollowUps.js";
 import type * as checkIns from "../checkIns.js";
 import type * as codingCorrectionEmails from "../codingCorrectionEmails.js";
+import type * as codingReviewNotices from "../codingReviewNotices.js";
 import type * as columns from "../columns.js";
 import type * as commsSend from "../commsSend.js";
 import type * as contractorInstallments from "../contractorInstallments.js";
@@ -550,6 +551,7 @@ declare const fullApi: ApiFromModules<{
   chaseFollowUps: typeof chaseFollowUps;
   checkIns: typeof checkIns;
   codingCorrectionEmails: typeof codingCorrectionEmails;
+  codingReviewNotices: typeof codingReviewNotices;
   columns: typeof columns;
   commsSend: typeof commsSend;
   contractorInstallments: typeof contractorInstallments;
