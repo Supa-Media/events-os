@@ -32,6 +32,7 @@ import {
   type ExpenseType,
 } from "@events-os/shared";
 import type { FinanceScope } from "./finance";
+import { internal } from "../_generated/api";
 
 /** The org's coding policy, falling back to the shared owner-decided defaults
  *  (2026-08-08 requirement date, 2026-09-01 conversion date, names threshold
@@ -360,6 +361,7 @@ export async function submitCoding(
       // must not keep rendering against the new content.
     });
     await ctx.db.patch(args.txn._id, { codingState: "submitted" });
+    await scheduleReviewerNotice(ctx);
     return { codingId: existing._id, resubmission: true };
   }
   const codingId = await ctx.db.insert("transactionCodings", {
@@ -373,7 +375,22 @@ export async function submitCoding(
     updatedAt: now,
   });
   await ctx.db.patch(args.txn._id, { codingState: "submitted" });
+  await scheduleReviewerNotice(ctx);
   return { codingId, resubmission: false };
+}
+
+/** Tell the assigned reviewer a coding is waiting, a few minutes from now so
+ *  a run of submissions becomes one email (`codingReviewNotices.ts`). Every
+ *  submit schedules a run; the runs claim atomically, so the extras send
+ *  nothing. A resubmission counts: `replace` above drops
+ *  `reviewerRemindedAt`, so the answer to a send-back is new to the reviewer. */
+const REVIEWER_NOTICE_DELAY_MS = 5 * 60 * 1000;
+async function scheduleReviewerNotice(ctx: MutationCtx): Promise<void> {
+  await ctx.scheduler.runAfter(
+    REVIEWER_NOTICE_DELAY_MS,
+    internal.codingReviewNotices.sendNewCodingReviewNotices,
+    {},
+  );
 }
 
 /** Deep value equality over a coding's field set, key-order-independent. The

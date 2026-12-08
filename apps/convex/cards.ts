@@ -6104,10 +6104,11 @@ export const sendReceiptReminders = internalAction({
 //      normally, so a genuinely stale queue is still chased; what's suppressed
 //      is the one-time backlog, not the follow-up.
 
-/** Wait this long after submission before the first nudge. A coding submitted
- *  an hour ago isn't late, and a reviewer who gets mail the moment anyone
- *  submits learns to ignore the mail. Mirrors the receipt sweep's day-1
- *  `flagCutoff`. */
+/** Wait this long after submission before this sweep's first nudge. Since
+ *  2026-12-08 the reviewer is first told minutes after submission
+ *  (`codingReviewNotices.ts`, batched), which stamps `reviewerRemindedAt`, so
+ *  this sweep is the follow-up for codings still waiting a week later and the
+ *  backstop for any that notice missed. */
 const CODING_REVIEW_GRACE_DAYS = 1;
 /** And no more often than this once nudged. A queue somebody is deliberately
  *  leaving alone shouldn't generate a daily email. */
@@ -6336,7 +6337,7 @@ const REVIEW_WHY_NOTE: Record<string, string> = {
 };
 
 /** One reviewer's digest email. Best-effort like every other send here. */
-async function notifyCodingReviewDigest(
+export async function notifyCodingReviewDigest(
   ctx: Pick<ActionCtx, "runQuery">,
   digest: {
     email: string;
