@@ -1447,14 +1447,14 @@ export const FINANCES_SECTIONS: Omit<AcademySection, "order">[] = [
     blocks: [
       {
         kind: "p",
-        text: "Paid for mission work yourself? Submit a **reimbursement request**. Personal purchase on your Public Worship card? Open it on **/code**, choose **Mark as personal**, and confirm. No receipt or coding is required. Use **Open repayment portal** to repay by card or bank. Marking personal takes no payment; the balance clears after settlement, with a reminder each morning until then. Paying someone for work is a contractor payment.",
+        text: "Paid for mission work yourself? Submit a **reimbursement request**. Personal purchase on your Public Worship card? Open it on **/code**, choose **Mark as personal**, and confirm. No receipt or coding is required. Use **Open repayment portal** to repay by card or bank; the balance clears after settlement. Paying someone for work is a contractor payment. Someone outside the team spent money for you? Send them a **one-time link** from Reimbursements.",
       },
       {
         kind: "bullets",
         items: [
           "**Submitting.** Every line needs its own receipt, date and coding, and the app blocks submission until each line is complete. Bank details are captured up front, so approval fires the payout automatically.",
           "**Approved is not paid.** The approval email names the decision and the amount, never that money moved. A reviewer can approve some lines and not others. If the figures differ, the email names both, and the smaller one is the whole payment, not a first instalment.",
-          "**A second email goes when the money leaves**, naming the date. Wait for that one. If nothing lands within a week, ask your Treasurer.",
+          "**A second email goes when the money leaves**, naming the date. If nothing lands within a week, ask your Treasurer.",
         ],
       },
       {
@@ -1464,13 +1464,8 @@ export const FINANCES_SECTIONS: Omit<AcademySection, "order">[] = [
       },
       {
         kind: "rule",
-        title: "Someone outside the team? Send a one-time link",
-        text: "There is no open reimbursement form. A guest or vendor who spent money for you gets a **one-time link**: on Reimbursements, tap **Send a one-time link** and send it to them. It works for one request and expires after 14 days.",
-      },
-      {
-        kind: "rule",
         title: "Flagging says YOU made the charge",
-        text: "Anyone can flag their own transactions, not only managers, and catching your own mistake early clears it fastest. The flag is separate from the charge's status: a row can be Closed AND an unpaid personal expense. A charge you don't recognize is not a flag. Freeze the card yourself, then tell your Treasurer.",
+        text: "Anyone can flag their own transactions, and catching your own mistake early clears it fastest. The flag is separate from the charge's status: a row can be Closed AND an unpaid personal expense. A charge you don't recognize is not a flag. Freeze the card yourself, then tell your Treasurer.",
       },
       {
         kind: "reveal",
