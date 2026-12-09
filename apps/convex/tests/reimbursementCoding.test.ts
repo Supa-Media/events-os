@@ -146,7 +146,7 @@ async function publicBank(s: ChapterSetup): Promise<{
   externalAccountId: string;
   last4?: string;
 }> {
-  const result = await s.t.action(api.reimbursements.linkPublicBankAccount, {
+  const result = await s.t.action(internal.reimbursements.linkPublicBankAccount, {
     routingNumber: "011000015",
     accountNumber: "555000111",
   });
@@ -162,7 +162,7 @@ async function submitPublic(
   opts: { lines?: LineArg[]; payeeEmail?: string; requestPreApproval?: boolean } = {},
 ): Promise<{ token: string }> {
   const bank = await publicBank(s);
-  return await s.t.mutation(api.reimbursements.submitPublicReimbursement, {
+  return await s.t.mutation(internal.reimbursements.submitPublicReimbursement, {
     chapterSlug: "nyc",
     payeeName: "Vera Volunteer",
     payeeEmail: opts.payeeEmail ?? "vera@example.com",
@@ -669,7 +669,7 @@ describe("resubmission — the claimant's answer", () => {
     expect(view?.lines[0].expenseType).toBe("general");
 
     const result = await s.t.mutation(
-      api.reimbursements.resubmitPublicReimbursement,
+      internal.reimbursements.resubmitPublicReimbursement,
       {
         token,
         lines: [
@@ -703,7 +703,7 @@ describe("resubmission — the claimant's answer", () => {
     const [only] = await linesOf(s, req._id);
     expect(
       await codeOf(() =>
-        s.t.mutation(api.reimbursements.resubmitPublicReimbursement, {
+        s.t.mutation(internal.reimbursements.resubmitPublicReimbursement, {
           token,
           lines: [
             {
@@ -734,7 +734,7 @@ describe("resubmission — the claimant's answer", () => {
     );
     expect(
       await codeOf(() =>
-        s.t.mutation(api.reimbursements.resubmitPublicReimbursement, {
+        s.t.mutation(internal.reimbursements.resubmitPublicReimbursement, {
           token,
           lines: [
             {
@@ -761,7 +761,7 @@ describe("resubmission — the claimant's answer", () => {
     // No edits supplied at all: the loop must not become a trap a pre-existing
     // request can never escape (the same posture receipts/dates already take).
     const result = await s.t.mutation(
-      api.reimbursements.resubmitPublicReimbursement,
+      internal.reimbursements.resubmitPublicReimbursement,
       { token, lines: [] },
     );
     expect(result.status).toBe("submitted");
@@ -773,7 +773,7 @@ describe("resubmission — the claimant's answer", () => {
     const { token } = await submitPublic(s);
     expect(
       await codeOf(() =>
-        s.t.mutation(api.reimbursements.resubmitPublicReimbursement, {
+        s.t.mutation(internal.reimbursements.resubmitPublicReimbursement, {
           token,
           lines: [],
         }),
@@ -788,7 +788,7 @@ describe("resubmission — the claimant's answer", () => {
     const [otherLine] = await linesOf(s, otherReq._id);
     expect(
       await codeOf(() =>
-        s.t.mutation(api.reimbursements.resubmitPublicReimbursement, {
+        s.t.mutation(internal.reimbursements.resubmitPublicReimbursement, {
           token,
           lines: [
             {
@@ -814,7 +814,7 @@ describe("resubmission — the claimant's answer", () => {
       note: "Add the itemized receipt.",
     });
     const result = await s.t.mutation(
-      api.reimbursements.resubmitPublicReimbursement,
+      internal.reimbursements.resubmitPublicReimbursement,
       { token, lines: [] },
     );
     // A pre-approval decision already made isn't undone by a fix to the

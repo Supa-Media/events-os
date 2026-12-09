@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { ConvexError } from "convex/values";
 import { newT, run, setupChapter, storeBlob, type ChapterSetup } from "./setup.helpers";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 
 // ── Increase mock plumbing (every submission resolves a real ACH destination),
@@ -115,7 +115,7 @@ async function linesOf(
 }
 
 async function publicBank(s: ChapterSetup): Promise<{ externalAccountId: string; last4?: string }> {
-  const result = await s.t.action(api.reimbursements.linkPublicBankAccount, {
+  const result = await s.t.action(internal.reimbursements.linkPublicBankAccount, {
     routingNumber: "011000015",
     accountNumber: "555000111",
   });
@@ -176,7 +176,7 @@ describe("submitPublicReimbursement's category — a suggestion, sanitized serve
     categoryId: Id<"budgetCategories"> | undefined,
   ): Promise<string | undefined> {
     const bank = await publicBank(s);
-    const { token } = await s.t.mutation(api.reimbursements.submitPublicReimbursement, {
+    const { token } = await s.t.mutation(internal.reimbursements.submitPublicReimbursement, {
       chapterSlug: "nyc",
       payeeName: "Vera Volunteer",
       payeeEmail: `vera+${crypto.randomUUID()}@example.com`,

@@ -372,9 +372,10 @@ reportable income.
 
 <!-- lifecycle:contractor -->
 
-Two entry points, one machine. Staff pre-fills an agreement: `draft` → `sent` →
-`submitted`. Or a contractor asks: born `submitted`. From `submitted` on the two
-are indistinguishable — `changes_requested` where terms need work, then
+One entry point. Staff pre-fills an agreement and sends the contractor a
+private link: `draft` → `sent` → `submitted`. There is no open form for a
+stranger to ask to be paid, so only people the organization chose can submit.
+From `submitted` on: `changes_requested` where terms need work, then
 `approved` → `paying` → `paid`. Terminal: `paid`, `rejected`, `canceled`;
 `failed` is a retryable payout failure.
 

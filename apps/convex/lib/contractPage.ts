@@ -4,13 +4,15 @@
  * `reimbursePage.ts` and deliberately built from the same parts: self-contained
  * (inline CSS + vanilla JS), same cream/dark-red palette, same
  * upload-then-submit rhythm, talking to same-origin /api/contract/* httpActions
- * (see contractApiRoutes.ts). No login — the chapter slug scopes the blank
- * form, a payment's secret token scopes everything else.
+ * (see contractApiRoutes.ts). No login — a payment's secret token scopes
+ * everything, and only a staff member can mint one.
  *
- * FOUR STATES, matching `contractorPayments.ts`'s two entry points:
- *   - FORM      (no token):            renderContractForm — the BLANK
- *               self-serve request. The person writes their own terms; the row
- *               lands `submitted` and UNCODED and a treasurer decides.
+ * FOUR STATES:
+ *   - NO LINK   (no token):            renderContractNoLink — there is no
+ *               open request form. A payment starts with a staff member
+ *               creating the agreement and sending the link, so only people
+ *               the team chose can ever submit. (The blank self-serve form was
+ *               removed 2026-12-09 after anonymous probes used it.)
  *   - AGREEMENT (token, canEdit):      renderContractAgreement — a PRE-FILLED
  *               agreement. The terms are the org's testimony and render
  *               READ-ONLY; the contractor supplies identity, tax form, bank,
@@ -910,109 +912,30 @@ function footnote(): string {
   return `<div class="footnote">Your name, contact details, tax form, and bank details are used only to pay you — they are never published. Powered by Chapter&nbsp;OS.</div>`;
 }
 
-// ── FORM state: the blank self-serve request ─────────────────────────────────
+// ── NO LINK state: /contract/<slug> without a token ──────────────────────────
 
 /**
- * The BLANK request form — somebody asking to be paid, with nothing
- * pre-approved (`submitPublicRequest`, `origin: "self_serve"`).
- *
- * They write their own terms, so the description here is a real, editable
- * field and it lives inside the disclosure panel. Everything else is the same
- * shape the pre-filled path uses: identity → tax form → bank → signature.
- *
- * The submit path is upload-then-post, copied from `reimbursePage.ts`: the tax
- * document PUTs straight to Convex storage first and the resulting `storageId`
- * rides along in the JSON body. The bank digits go to
- * `/api/contract/request`, which links them with Increase BEFORE the mutation
- * runs — the page never sees an `externalAccountId`.
+ * What somebody sees at `/contract/<slug>` with no token. There is no open
+ * "request a payment" form: every contractor payment starts with a staff
+ * member creating the agreement in the app and sending the person their own
+ * link, so only people the team knows can submit. This page says so instead of
+ * 404ing, because a contractor who lands here usually was told about the page
+ * and needs to know what to ask for.
  */
-export function renderContractForm(chapter: ContractChapterView): string {
-  const slug = chapter.slug ?? "";
-  const init = JSON.stringify({
-    mode: "request",
-    slug,
-    name: chapter.name,
-    counterparty: CONTRACTOR_LEDGER_COUNTERPARTY,
-    descMax: CONTRACTOR_SERVICE_DESCRIPTION_MAX,
-    descMin: CONTRACTOR_SERVICE_DESCRIPTION_MIN,
-    maxCents: CONTRACTOR_PAYMENT_MAX_CENTS,
-    // A blank request has no token, so there is no person to have anything on
-    // file for: this path is always the full form.
-    reuseTax: false,
-    reuseBank: false,
-  }).replace(/</g, "\\u003c");
-
-  const descField = `<div class="field">
-  <label class="fl" for="f_desc">What was the work?</label>
-  <textarea id="f_desc" class="forminput" rows="3" maxlength="${CONTRACTOR_SERVICE_DESCRIPTION_MAX}" placeholder="e.g. Sound engineering for the June Worship with Strangers night" aria-describedby="desc-h"></textarea>
-  <div class="row between wrap gap8">
-    <span class="xs" id="desc-h" style="color:#3b5390">Say what you did, for which event or project.</span>
-    <span class="xs faint" id="desccount" aria-live="polite"></span>
-  </div>
-  <div class="callout err hide" id="descproblems" role="status"></div>
-</div>`;
-
+export function renderContractNoLink(chapter: ContractChapterView): string {
   return `<!doctype html>
-<html lang="en"><head>${head(`Request a payment — ${chapter.name}`)}</head>
+<html lang="en"><head>${head(`Payments — ${chapter.name}`)}</head>
 <body>
 ${SYMBOLS}
 ${pubbar(chapter.name)}
 <main class="wrap-main">
   <div class="hero">
     <span class="ic"><svg ${ICON_ATTRS}><use href="#i-file"/></svg></span>
-    <h1>Request a payment</h1>
-    <p>${esc(chapter.name)} — tell us what you did and what you're owed. A treasurer reviews every request, and once it's approved you're paid by direct deposit.</p>
-  </div>
-
-  <div class="col gap16">
-    ${disclosureSection(chapter.name, descField)}
-
-    <section class="card">
-      <span class="fl">The work</span>
-      <div class="two mt12">
-        <div class="field"><label class="fl" for="f_amount">Amount you're owed</label><input id="f_amount" class="forminput" inputmode="decimal" placeholder="$0.00" aria-describedby="amount-h"></div>
-        <div class="field"><label class="fl" for="f_date">Date of the work (optional)</label><input id="f_date" class="forminput" type="date"></div>
-      </div>
-      <span class="xs faint mt8" id="amount-h" style="display:block">In dollars. Both of these publish on the ledger.</span>
-      <div class="field mt12">
-        <label class="fl" for="f_notes">Anything the treasurer should know? (optional)</label>
-        <textarea id="f_notes" class="forminput" rows="2" placeholder="Who asked you to do this, which budget you think it belongs to, an invoice number…"></textarea>
-        <span class="xs faint">This one is <b class="ink">internal</b> — it goes to the treasurer, not to the ledger.</span>
-      </div>
-    </section>
-
-    <section class="card">
-      <span class="fl">Who you are</span>
-      <div class="mt12">${identityFields()}</div>
-    </section>
-
-    <section class="card">
-      <span class="fl">Your tax form</span>
-      <p class="xs muted mt4">We're required to collect one before paying you.</p>
-      <div class="mt12">${taxDocFields()}</div>
-    </section>
-
-    <section class="card">
-      <span class="fl">Where the money goes</span>
-      <div class="mt12">${bankFields()}</div>
-    </section>
-
-    ${invoiceSection()}
-
-    <section class="card">
-      <span class="fl">Sign and send</span>
-      <div class="mt12">${signatureFields("Everything above is true, the work described is work I did, and I understand the description, amount, and date will be published on the public ledger.")}</div>
-      <div class="callout err hide mt12" id="formerr" role="alert"></div>
-      <div class="row between wrap gap12 mt16">
-        <span class="xs faint">Nothing is paid until a treasurer approves it.</span>
-        <button id="submit" class="btn btn-primary"><svg ${ICON_ATTRS}><use href="#i-send"/></svg><span id="submitlabel">Send request</span></button>
-      </div>
-    </section>
+    <h1>You need a payment link</h1>
+    <p>${esc(chapter.name)} pays contractors through a private link sent by the person you worked with. Ask them to send you one, and you'll be able to sign the agreement and add your tax form and bank details there.</p>
   </div>
   ${footnote()}
 </main>
-<script>window.__CCFG__=${init};</script>
-<script>${CONTRACT_SCRIPT}</script>
 </body></html>`;
 }
 
@@ -1050,7 +973,6 @@ export function renderContractAgreement(
   const reuseBank = canReuseBankDetails(view);
 
   const init = JSON.stringify({
-    mode: "agreement",
     slug: chapterSlug,
     token,
     name: view.chapterName,
@@ -1393,9 +1315,8 @@ ${pubbar(view.chapterName)}
     </section>
 
     <section class="card">
-      <div class="row between wrap gap8"><span class="semi small">Something else to bill for?</span>
-        <a class="btn btn-secondary sm" href="/contract/${encodeURIComponent(chapterSlug)}">Start a new request</a>
-      </div>
+      <span class="semi small">Something else to bill for?</span>
+      <p class="xs muted mt8">Ask the person you worked with to send you a new payment link.</p>
       <p class="xs muted mt8">This link is private to you — anyone with it can see this page, so don't forward it.</p>
     </section>
   </div>
@@ -1445,13 +1366,9 @@ ${SYMBOLS}
 const PUBLIC_TEXT_PROBLEMS_SRC = `var publicTextProblems=${publicTextProblems.toString()};`;
 
 /**
- * One script for both submitting surfaces, branching on `__CCFG__.mode`.
- *
- * They differ in exactly two places — whether the description is an input or a
- * constant, and which endpoint the payload goes to — and are identical in the
- * five that matter (the ledger preview, the tax-form picker, the upload, the
- * bank fields, the signature). Two scripts would mean two chances for the
- * disclosure preview to be wrong on one of them.
+ * The agreement page's script. The terms are constants from the server; the
+ * page collects the ledger preview, the tax-form picker, the upload, the bank
+ * fields and the signature.
  *
  * THE SUBMIT ORDER is upload-then-post, the same as the reimburse page: get an
  * upload URL, PUT the file, then post the JSON with the `storageId` in it. The
@@ -1466,16 +1383,6 @@ ${PUBLIC_TEXT_PROBLEMS_SRC}
 
 function $(id){return document.getElementById(id);}
 function money(c){return '$'+((c||0)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
-/* Dollars in the box, integer cents on the wire. The strip runs first so
-   "$1,200.50" and "1200.50" mean the same thing, and Math.round is what keeps
-   0.1+0.2 arithmetic out of somebody's paycheck. */
-function centsOf(s){
-  var t=(''+(s||'')).replace(/[^0-9.]/g,'');
-  if(!t)return 0;
-  var n=parseFloat(t);
-  if(!isFinite(n)||n<0)return 0;
-  return Math.round(n*100);
-}
 /* "YYYY-MM-DD" (an <input type=date> value, local) -> ms at noon local, so a
    UTC-midnight rollover never reads as "yesterday" on the ledger. */
 function dateToMs(s){
@@ -1505,13 +1412,13 @@ function clearErr(){$('formerr').classList.add('hide');}
    textContent (never innerHTML) — this renders what a stranger typed. */
 var row=$('ledgerrow');
 function readDesc(){
-  return C.mode==='agreement'?(C.terms.description||''):($('f_desc').value||'').trim();
+  return C.terms.description||'';
 }
 function readCents(){
-  return C.mode==='agreement'?(C.terms.amountCents||0):centsOf($('f_amount').value);
+  return C.terms.amountCents||0;
 }
 function readServiceMs(){
-  return C.mode==='agreement'?C.terms.serviceDate:dateToMs($('f_date').value);
+  return C.terms.serviceDate;
 }
 function renderRow(){
   row.textContent='';
@@ -1549,22 +1456,8 @@ function checkDesc(){
   box.classList.remove('hide');
 }
 
-if(C.mode==='request'){
-  var desc=$('f_desc');
-  var count=$('desccount');
-  function onDesc(){
-    renderRow();
-    checkDesc();
-    count.textContent=desc.value.length+'/'+C.descMax;
-  }
-  desc.addEventListener('input',onDesc);
-  $('f_amount').addEventListener('input',renderRow);
-  $('f_date').addEventListener('change',renderRow);
-  onDesc();
-}else{
-  renderRow();
-  checkDesc();
-}
+renderRow();
+checkDesc();
 
 /* ── tax form picker ── */
 var kinds=document.querySelectorAll('input[name=taxkind]');
@@ -1650,11 +1543,9 @@ function api(path,body){
 }
 /* Upload URL -> browser PUTs the file straight to Convex storage -> storageId
    rides along in the submit body. Copied from reimbursePage.ts's uploadFile.
-   The upload-url route takes either a token (agreement) or a chapter slug
-   (blank request); both are rate-limited per IP server-side. */
+   The upload-url route is scoped by the token and rate-limited per IP. */
 function uploadFile(file){
-  var scope=C.mode==='agreement'?{token:C.token}:{chapterSlug:C.slug};
-  return api('/api/contract/upload-url',scope).then(function(r){
+  return api('/api/contract/upload-url',{token:C.token}).then(function(r){
     return fetch(r.uploadUrl,{method:'POST',headers:{'Content-Type':file.type||'application/octet-stream'},body:file})
       .then(function(res){if(!res.ok)throw new Error('That upload didn\\'t finish. Please try again.');return res.json();})
       .then(function(j){return j.storageId;});
@@ -1668,27 +1559,6 @@ function submit(){
   if(name.length<2)return showErr('Please add your full name.');
   var email=($('f_email').value||'').trim();
   if(!email||email.indexOf('@')<1)return showErr('Please add an email address we can send your confirmation to.');
-
-  var descText='',cents=0,serviceMs=null;
-  if(C.mode==='request'){
-    descText=readDesc();
-    /* The SAME minimum the server enforces (contractorDescriptionProblems,
-       which the payout's coding validator sets), injected as a number because
-       that function reads module constants and so can't be shipped by
-       toString(). Warning at a lower bar than the server keeps would mean a
-       400 after the W-9 was already uploaded. */
-    if(descText.trim().length<C.descMin)return showErr('Say what the work was in a bit more detail — at least '+C.descMin+' characters. "Sound engineering for the spring concert", not "sound". This is what appears on the public ledger.');
-    var problems=[];
-    try{problems=publicTextProblems(descText)||[];}catch(e){problems=[];}
-    if(problems.length>0)return showErr(problems[0]+' The description is published publicly, so please reword it without personal details.');
-    cents=readCents();
-    /* Mirrors contractorAmountProblems. Written out rather than shipped
-       because that function reads a module constant; the limit itself comes
-       from the server via __CCFG__.maxCents so only one number exists. */
-    if(cents<=0)return showErr('Enter the amount you\\'re owed.');
-    if(cents>C.maxCents)return showErr('The amount can\\'t be more than $'+(C.maxCents/100).toLocaleString('en-US')+'. An engagement bigger than that is handled outside the app.');
-    serviceMs=readServiceMs();
-  }
 
   /* ── the two confirmations. Unanswered stops the submit: we will not read
      silence as "yes, that's all still mine". */
@@ -1776,28 +1646,11 @@ function submit(){
       common.accountHolderName=($('f_holder').value||'').trim()||undefined;
       common.funding=$('f_funding').value||'checking';
     }
-    if(C.mode==='agreement'){
-      common.token=C.token;
-      return api('/api/contract/complete',common);
-    }
-    common.chapterSlug=C.slug;
-    common.serviceDescription=descText;
-    common.serviceDate=serviceMs==null?undefined:serviceMs;
-    common.requestedAmountCents=cents;
-    var notes=($('f_notes').value||'').trim();
-    common.agreementNotes=notes||undefined;
-    /* The signing date goes in its own field, same as on the agreement path.
-       It briefly rode inside agreementNotes because the mutation had no
-       parameter for it; a date parked in a free-text note is a date nothing can
-       act on, and an undated W-8 reads as EXPIRED — so the contractor would
-       have been re-asked for a form they had just given us. */
-    if(signedMs!=null)common.taxDocSignedAt=signedMs;
-    return api('/api/contract/request',common);
-  }).then(function(res){
-    /* Both paths land on the same status page, addressed by the token: the
-       agreement already has one, a fresh request gets one back. */
-    var token=C.mode==='agreement'?C.token:res.token;
-    window.location.href='/contract/'+encodeURIComponent(C.slug)+'?token='+encodeURIComponent(token);
+    common.token=C.token;
+    return api('/api/contract/complete',common);
+  }).then(function(){
+    /* Land on the status page for this same link. */
+    window.location.href='/contract/'+encodeURIComponent(C.slug)+'?token='+encodeURIComponent(C.token);
   }).catch(function(err){
     btn.disabled=false;
     label.textContent=was;

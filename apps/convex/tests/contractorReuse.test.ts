@@ -168,7 +168,7 @@ async function payOnce(
     async (ctx) => (await ctx.db.get(contractorPaymentId))!.token,
   );
   const storageId = await storeBlob(s.t);
-  await s.t.mutation(api.contractorPayments.completeAgreement, {
+  await s.t.mutation(internal.contractorPayments.completeAgreement, {
     token,
     payeeName: "Jane Contractor",
     payeeEmail: "jane@example.com",
@@ -243,7 +243,7 @@ describe("a reused form is kept for the LAST year it answers for", () => {
       s.t,
       async (ctx) => (await ctx.db.get(second))!.token,
     );
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token: token2,
       payeeName: "Jane Contractor",
       payeeEmail: "jane@example.com",
@@ -299,7 +299,7 @@ describe("a reused form is kept for the LAST year it answers for", () => {
       async (ctx) => (await ctx.db.get(contractorPaymentId))!.token,
     );
     const storageId = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token,
       payeeName: "Jane Contractor",
       payeeEmail: "jane@example.com",
@@ -357,7 +357,7 @@ describe("a reused form is kept for the LAST year it answers for", () => {
       async (ctx) => (await ctx.db.get(first))!.token,
     );
     const firstDoc = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token: firstToken,
       payeeName: "Jane Contractor",
       payeeEmail: "jane@example.com",
@@ -392,7 +392,7 @@ describe("a reused form is kept for the LAST year it answers for", () => {
       s.t,
       async (ctx) => (await ctx.db.get(second))!.token,
     );
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token: token2,
       payeeName: "Jane Contractor",
       payeeEmail: "jane@example.com",
@@ -412,7 +412,7 @@ describe("a reused form is kept for the LAST year it answers for", () => {
       async (ctx) => (await ctx.db.get(first))!.token,
     );
     const replacement = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token: token1,
       payeeName: "Jane Contractor",
       payeeEmail: "jane@example.com",
@@ -456,7 +456,7 @@ describe("a reused form is kept for the LAST year it answers for", () => {
       async (ctx) => (await ctx.db.get(contractorPaymentId))!.token,
     );
     const storageId = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token,
       payeeName: "Jane Contractor",
       payeeEmail: "jane@example.com",
@@ -505,7 +505,7 @@ describe("a reused form is kept for the LAST year it answers for", () => {
     );
     const storageId = await storeBlob(s.t);
     await expect(
-      s.t.mutation(api.contractorPayments.completeAgreement, {
+      s.t.mutation(internal.contractorPayments.completeAgreement, {
         token,
         payeeName: "Jane Contractor",
         payeeEmail: "jane@example.com",
@@ -551,7 +551,7 @@ describe("a reused form is kept for the LAST year it answers for", () => {
       s.t,
       async (ctx) => (await ctx.db.get(second))!.token,
     );
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token,
       payeeName: "Jane Contractor",
       payeeEmail: "jane@example.com",
@@ -680,7 +680,7 @@ describe("a W-9 never expires and a W-8 does", () => {
       async (ctx) => (await ctx.db.get(contractorPaymentId))!.token,
     );
     await expect(
-      s.t.mutation(api.contractorPayments.completeAgreement, {
+      s.t.mutation(internal.contractorPayments.completeAgreement, {
         token,
         payeeName: "Jane Contractor",
         payeeEmail: "jane@example.com",
@@ -726,7 +726,7 @@ describe("reuse requires the contractor to say yes", () => {
     );
     // No bank details AND no confirmation — a blank section is not consent.
     await expect(
-      s.t.mutation(api.contractorPayments.completeAgreement, {
+      s.t.mutation(internal.contractorPayments.completeAgreement, {
         token,
         payeeName: "Jane Contractor",
         payeeEmail: "jane@example.com",
@@ -760,7 +760,7 @@ describe("reuse requires the contractor to say yes", () => {
       async (ctx) => (await ctx.db.get(contractorPaymentId))!.token,
     );
     await expect(
-      s.t.mutation(api.contractorPayments.completeAgreement, {
+      s.t.mutation(internal.contractorPayments.completeAgreement, {
         token,
         payeeName: "New Person",
         payeeEmail: "new@example.com",

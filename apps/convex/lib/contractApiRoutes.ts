@@ -7,10 +7,13 @@
  * last-hop IP extraction — because these are the same kind of endpoint with the
  * same threat model.
  *
- * NO AUTH on any of these. The chapter slug scopes the blank request form and
- * a payment's secret token scopes the pre-filled agreement, exactly as the
- * accountless reimburse and RSVP flows work. Each route calls a public function
- * in `contractorPayments.ts`; a thrown ConvexError becomes a friendly 400.
+ * NO AUTH on any of these. A payment's secret token scopes everything, and
+ * the token only exists because a staff member created the agreement and sent
+ * the link: there is no open "request a payment" form any more (removed after
+ * anonymous probes filed fake requests straight against the backend,
+ * 2026-12-09). Each route calls an INTERNAL function in `contractorPayments.ts`,
+ * so these routes, with their per-IP rate limits, are the only way in; a
+ * thrown ConvexError becomes a friendly 400.
  *
  * ── WHY THE SUBMIT ROUTES ORCHESTRATE ──────────────────────────────────────
  * Creating a payable contractor payment takes an ACTION and then a MUTATION,
@@ -18,8 +21,7 @@
  *
  *   1. `linkPublicBankAccount` (action) hands the routing/account digits to
  *      Increase once and returns `{ externalAccountId, last4 }`.
- *   2. `completeAgreement` / `submitPublicRequest` (mutations) write the row
- *      with that reference id.
+ *   2. `completeAgreement` (mutation) writes the row with that reference id.
  *
  * A mutation cannot do network I/O, so the two cannot be one function — which
  * means SOMEBODY has to sequence them, and it must not be the browser. If the
@@ -27,7 +29,9 @@
  * back, that id would be a client-supplied string the mutations trust, and
  * anyone could point a payment at any external account Increase holds. Doing it
  * here keeps the raw digits on one hop (in, to Increase, gone) and keeps the
- * external-account id server-side from end to end.
+ * external-account id server-side from end to end. That only holds because the
+ * functions are INTERNAL: while they were public, anyone could skip this file
+ * and call them with whatever `externalAccountId` and `clientIp` they liked.
  *
  * And when the link FAILS, these routes 400 rather than proceeding. That is the
  * important half: `linkPublicBankAccount` returns `{ linked: false }` when
@@ -39,7 +43,7 @@
 import type { HttpRouter } from "convex/server";
 import { httpAction } from "../_generated/server";
 import type { ActionCtx } from "../_generated/server";
-import { api } from "../_generated/api";
+import { internal } from "../_generated/api";
 import { ConvexError } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import {
@@ -150,7 +154,7 @@ async function linkBankOrThrow(
   body: JsonBody,
   clientIp: string | undefined,
 ): Promise<{ externalAccountId: string; last4: string }> {
-  const bank = await ctx.runAction(api.contractorPayments.linkPublicBankAccount, {
+  const bank = await ctx.runAction(internal.contractorPayments.linkPublicBankAccount, {
     routingNumber: String(body.routingNumber ?? ""),
     accountNumber: String(body.accountNumber ?? ""),
     accountHolderName: optStr(body.accountHolderName),
@@ -168,12 +172,10 @@ async function linkBankOrThrow(
 }
 
 export function registerContractApiRoutes(http: HttpRouter): void {
-  // Tax-document upload URL. ONE route, two scopes: a pre-filled agreement
-  // sends its `token` (and the mutation refuses unless the link is still open
-  // for changes), a blank request sends its `chapterSlug` (and the mutation
-  // refuses unless the chapter is real). Both are rate-limited per IP with the
-  // same `contract_upload_ip:` budget, so neither is an open upload endpoint
-  // for the internet. The browser PUTs the file to the returned URL itself; the
+  // Tax-document upload URL. The page sends its `token` and the mutation
+  // refuses unless the link is still open for changes. Rate-limited per IP with
+  // the `contract_upload_ip:` budget, so it is not an open upload endpoint for
+  // the internet. The browser PUTs the file to the returned URL itself; the
   // resulting `storageId` only becomes a tax document when a submit route
   // accepts it, which is where content-type and size are actually checked
   // (`attachTaxDocument`).
@@ -182,16 +184,10 @@ export function registerContractApiRoutes(http: HttpRouter): void {
     method: "POST",
     handler: jsonPost(async (ctx, body, req) => {
       const clientIp = clientIpFromRequest(req);
-      const token = optStr(body.token);
-      const uploadUrl = token
-        ? await ctx.runMutation(api.contractorPayments.publicTaxDocUploadUrl, {
-            token,
-            clientIp,
-          })
-        : await ctx.runMutation(api.contractorPayments.publicRequestUploadUrl, {
-            chapterSlug: String(body.chapterSlug ?? ""),
-            clientIp,
-          });
+      const uploadUrl = await ctx.runMutation(
+        internal.contractorPayments.publicTaxDocUploadUrl,
+        { token: String(body.token ?? ""), clientIp },
+      );
       return { uploadUrl };
     }),
   });
@@ -215,7 +211,7 @@ export function registerContractApiRoutes(http: HttpRouter): void {
     method: "POST",
     handler: jsonPost(async (ctx, body, req) => {
       const bank = await ctx.runAction(
-        api.contractorPayments.linkPublicBankAccount,
+        internal.contractorPayments.linkPublicBankAccount,
         {
           routingNumber: String(body.routingNumber ?? ""),
           accountNumber: String(body.accountNumber ?? ""),
@@ -267,7 +263,7 @@ export function registerContractApiRoutes(http: HttpRouter): void {
       const bank = reuseBankDetails
         ? null
         : await linkBankOrThrow(ctx, body, clientIp);
-      return await ctx.runMutation(api.contractorPayments.completeAgreement, {
+      return await ctx.runMutation(internal.contractorPayments.completeAgreement, {
         token: String(body.token ?? ""),
         payeeName: String(body.payeeName ?? ""),
         payeeEmail: String(body.payeeEmail ?? ""),
@@ -300,58 +296,6 @@ export function registerContractApiRoutes(http: HttpRouter): void {
         signature: String(body.signature ?? ""),
         // Forwarded so the mutation can rate-limit per IP and stamp
         // `acceptedIp` on the signature.
-        clientIp,
-      });
-    }),
-  });
-
-  // A BLANK self-serve request → { reference, token }. The token comes back so
-  // the page can redirect the requester to their own status link; it is the
-  // only place this token is ever handed out, and it goes to the person who
-  // just created the row.
-  //
-  // The requester's own account of what the money is for rides in
-  // `agreementNotes`, NOT in the coding fields: `submitPublicRequest` lands the
-  // row UNCODED and `approve` refuses until a human has said which budget it
-  // belongs to. A stranger's claim is a starting point for that conversation,
-  // not evidence — which is also why this route offers no way to send one.
-  http.route({
-    path: "/api/contract/request",
-    method: "POST",
-    handler: jsonPost(async (ctx, body, req) => {
-      const clientIp = clientIpFromRequest(req);
-      const bank = await linkBankOrThrow(ctx, body, clientIp);
-      return await ctx.runMutation(api.contractorPayments.submitPublicRequest, {
-        chapterSlug: String(body.chapterSlug ?? ""),
-        payeeName: String(body.payeeName ?? ""),
-        payeeEmail: String(body.payeeEmail ?? ""),
-        payeePhone: optStr(body.payeePhone),
-        payeeBusinessName: optStr(body.payeeBusinessName),
-        // Published verbatim. Coerced only for shape here — the shared
-        // `publicTextProblems` + length cap are enforced by
-        // `assertPublicDescription` inside the mutation, which is the same
-        // check the page shows inline. The page is not the guard.
-        serviceDescription: String(body.serviceDescription ?? ""),
-        serviceDate: optMs(body.serviceDate),
-        // Dollars became integer cents in the browser; rounded again here so a
-        // hand-rolled POST can't smuggle a fractional cent past
-        // `contractorAmountProblems`, which requires an integer.
-        requestedAmountCents: Math.round(Number(body.requestedAmountCents)),
-        agreementNotes: optStr(body.agreementNotes),
-        // A W-8's signing date decides when it lapses, so it travels as a real
-        // field rather than as prose in a note.
-        taxDocSignedAt: optMs(body.taxDocSignedAt),
-        taxDocStorageId: String(body.taxDocStorageId ?? "") as Id<"_storage">,
-        taxDocKind: toTaxDocKind(body.taxDocKind),
-        taxDocFileName: optStr(body.taxDocFileName),
-        // Optional invoice, same upload path as the tax form.
-        invoiceStorageId: optStr(body.invoiceStorageId) as
-          | Id<"_storage">
-          | undefined,
-        invoiceFileName: optStr(body.invoiceFileName),
-        externalAccountId: bank.externalAccountId,
-        bankAccountLast4: bank.last4,
-        signature: String(body.signature ?? ""),
         clientIp,
       });
     }),
