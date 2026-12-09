@@ -118,6 +118,7 @@ import { ledgerPublishToTreasurers } from "./0097_ledger_publish_to_treasurers";
 import { restoreLedgerPublishEdCd } from "./0098_restore_ledger_publish_ed_cd";
 import { chapterDirectorHiringView } from "./0099_chapter_director_hiring_view";
 import { edContractorApprove } from "./0100_ed_contractor_approve";
+import { cancelProbeContractRequests } from "./0101_cancel_probe_contract_requests";
 
 /** One registered migration: a stable `name` (the ledger key) + its effect. */
 export type Migration = {
@@ -608,4 +609,7 @@ export const MIGRATIONS: Migration[] = [
   // 0100: `finance.contractors.approve` onto the Executive Director rows, so
   // the ED can approve contractor payments. See the file.
   edContractorApprove,
+  // 0101: cancels the three fake contractor requests from 2026-12-09's
+  // anonymous probes. See the file.
+  cancelProbeContractRequests,
 ];
