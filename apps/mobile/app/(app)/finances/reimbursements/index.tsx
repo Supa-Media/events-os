@@ -46,16 +46,15 @@
  *  - "Request a reimbursement" CTA into the shared `ReimbursementRequestForm`
  *    (`components/finance/reimbursements/RequestForm.tsx`, built in #133,
  *    extracted + given an optional "For" event/project picker here).
- *  - "Share request link" — copies/shares the `/reimburse-request` page (a
- *    sign-in-gated standalone form for anyone who hasn't found this tab yet).
+ *  - "Send a one-time link" — makes a private link for someone outside the
+ *    team to file ONE reimbursement, then copies/shares it
+ *    (`apps/convex/reimbursementInvites.ts`).
  *
  * Built to `finances.html` (§ Reimbursements) and `docs/plans/finance.md`.
  */
 import { useMemo, useState } from "react";
 import { View, Text, Platform, Alert, Pressable, Share } from "react-native";
-import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
-import { webAppUrl } from "../../../../lib/appUrl";
 import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "@events-os/convex/_generated/api";
 import type { Id } from "@events-os/convex/_generated/dataModel";
@@ -129,31 +128,14 @@ function notifyPayoutOutcome(payout: { provider: string; status: string }) {
   }
 }
 
-/** The `/reimburse-request` share-link page's URL. Web: the current origin
- *  plus the app's `/os` base path (`webAppUrl` — mirrors `EventHeader.tsx`'s
- *  `shareCrew` link). Native has no equivalent "this app's own web origin"
- *  signal, so it falls back to the app's own URL scheme (`Linking.createURL`
- *  — openable only by someone who already has the app installed; there's no
- *  universal-link domain configured yet, see `app.config.js`'s
- *  `intentFilters`). */
-function reimburseRequestUrl(): string {
-  if (Platform.OS === "web" && typeof window !== "undefined") {
-    return webAppUrl("/reimburse-request");
-  }
-  return Linking.createURL("/reimburse-request");
-}
-
-/** "Share request link" — copies (web) or opens the native share sheet
- *  (native) for the reimbursement request page, so a member can text/email it
- *  to someone who hasn't found it in the app yet. */
-async function shareRequestLink() {
-  const url = reimburseRequestUrl();
+/** Copies (web) or opens the share sheet (native) for `url`. */
+async function shareUrl(url: string) {
   if (Platform.OS === "web") {
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(url);
-      notify("Link copied", url);
+      notify("Link copied", `${url}\n\nIt works for one reimbursement request.`);
     } else if (typeof window !== "undefined") {
-      window.prompt("Share this reimbursement request link:", url);
+      window.prompt("Send this one-time reimbursement link:", url);
     }
     return;
   }
@@ -162,6 +144,24 @@ async function shareRequestLink() {
   } catch {
     // User dismissed the share sheet — nothing to do.
   }
+}
+
+/** "Send a one-time link" — makes a private link for someone outside the team
+ *  to file ONE reimbursement (there is no open public form; see
+ *  `reimbursementInvites.ts`), then copies or shares it. */
+function useSendOneTimeLink(): () => Promise<void> {
+  const create = useMutation(api.reimbursementInvites.create);
+  return async () => {
+    try {
+      const { url } = await create({});
+      await shareUrl(url);
+    } catch (e) {
+      notify(
+        "Couldn't make a link",
+        e instanceof Error ? e.message : "Please try again.",
+      );
+    }
+  };
 }
 
 /** Mirrors the `.take(200)` in `api.reimbursements.list`. Kept here (rather
@@ -281,6 +281,7 @@ function ReimbursementTable({ rows }: { rows: MyReimbursement[] }) {
  *  `MemberView` offered. */
 function MemberReimbursementsScreen() {
   const router = useRouter();
+  const sendOneTimeLink = useSendOneTimeLink();
   const reimbursements = useQuery(api.reimbursements.myReimbursements, {});
   // Only for the section header's count/empty-state — `OwedBanner` re-reads
   // this same query itself (Convex dedupes the subscription; see its doc
@@ -317,11 +318,11 @@ function MemberReimbursementsScreen() {
           <Text className="font-display text-2xl text-ink">Reimbursements</Text>
           <View className="flex-row gap-2">
             <Button
-              title="Share request link"
+              title="Send a one-time link"
               variant="secondary"
               size="sm"
               icon="share"
-              onPress={() => void shareRequestLink()}
+              onPress={() => void sendOneTimeLink()}
             />
             <Button
               title="Request a reimbursement"
@@ -430,6 +431,7 @@ function MemberReimbursementsScreen() {
  *  caller holds a finance seat (see `ReimbursementsScreen` below). */
 function ManagerReimbursementsScreen() {
   const router = useRouter();
+  const sendOneTimeLink = useSendOneTimeLink();
   // One read of the WHOLE queue, grouped client-side into the four
   // who-is-blocked sections (`QUEUE_SECTIONS`) — the filter pills that used to
   // drive `list({status})` are gone, because a pill is a way to ask a question
@@ -587,11 +589,11 @@ function ManagerReimbursementsScreen() {
             </View>
             <View className="flex-row gap-2">
               <Button
-                title="Share request link"
+                title="Send a one-time link"
                 variant="secondary"
                 size="sm"
                 icon="share"
-                onPress={() => void shareRequestLink()}
+                onPress={() => void sendOneTimeLink()}
               />
               <Button
                 title="Request a reimbursement"

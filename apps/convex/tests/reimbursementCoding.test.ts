@@ -912,19 +912,109 @@ describe("the public token page carries the same questions", () => {
     const html = await page.text();
     expect(html).toContain("Sign in to request a reimbursement");
     expect(html).not.toContain('id="submit"');
-    // And the submit + pre-submit upload routes are gone.
+    // Without an open one-time link, both write routes refuse before doing
+    // anything, including linking a bank account.
+    const bankLinksBefore = extAcctSeq;
     for (const path of ["/api/reimburse/submit", "/api/reimburse/pre-upload-url"]) {
       const res = await s.t.fetch(path, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chapterSlug: "nyc" }),
+        body: JSON.stringify({
+          chapterSlug: "nyc",
+          invite: "not-a-real-invite",
+          routingNumber: "011000015",
+          accountNumber: "555000111",
+        }),
       });
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(400);
     }
+    expect(extAcctSeq).toBe(bankLinksBefore);
     const rows = await run(s.t, (ctx) =>
       ctx.db.query("reimbursementRequests").collect(),
     );
     expect(rows).toHaveLength(0);
+  });
+
+  test("a team member's one-time link files exactly one request", async () => {
+    const { s } = await chapterWithManager();
+    const prevSite = process.env.PUBLIC_SITE_URL;
+    process.env.PUBLIC_SITE_URL = "https://example.org";
+    try {
+      const { url } = await s.as.mutation(api.reimbursementInvites.create, {
+        payeeName: "Gina Guest",
+        payeeEmail: "gina@example.com",
+      });
+      const invite = new URL(url).searchParams.get("invite")!;
+      expect(url).toContain("/reimburse/nyc?invite=");
+
+      const page = await s.t.fetch(`/reimburse/nyc?invite=${invite}`, {
+        method: "GET",
+      });
+      const html = await page.text();
+      expect(html).toContain('id="submit"');
+      expect(html).toContain("Gina Guest");
+
+      const up = await s.t.fetch("/api/reimburse/pre-upload-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chapterSlug: "nyc", invite }),
+      });
+      expect(up.status).toBe(200);
+
+      const receiptStorageId = await storeBlob(s.t);
+      const body = {
+        chapterSlug: "nyc",
+        invite,
+        payeeName: "Gina Guest",
+        payeeEmail: "gina@example.com",
+        purpose: "Snacks for the volunteer table",
+        routingNumber: "011000015",
+        accountNumber: "555000111",
+        lines: [
+          {
+            description: "Snacks",
+            amountCents: 1800,
+            transactionDate: Date.now(),
+            receiptStorageId,
+            expenseType: "general",
+            businessPurpose: "Snacks for the volunteer table at the December service",
+          },
+        ],
+      };
+      const first = await s.t.fetch("/api/reimburse/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(first.status).toBe(200);
+      const { token } = (await first.json()) as { token: string };
+      expect((await reqByToken(s, token)).payeeName).toBe("Gina Guest");
+
+      // The same link again: refused, and no second bank link is minted.
+      const before = extAcctSeq;
+      const second = await s.t.fetch("/api/reimburse/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(second.status).toBe(400);
+      expect(extAcctSeq).toBe(before);
+      const spent = await s.t.fetch(`/reimburse/nyc?invite=${invite}`, {
+        method: "GET",
+      });
+      expect(await spent.text()).toContain("This link has already been used");
+    } finally {
+      if (prevSite === undefined) delete process.env.PUBLIC_SITE_URL;
+      else process.env.PUBLIC_SITE_URL = prevSite;
+    }
+  });
+
+  test("only someone on the roster can make a one-time link", async () => {
+    const s = await setupChapter(newT());
+    await setSlug(s, "nyc");
+    await expect(
+      s.as.mutation(api.reimbursementInvites.create, {}),
+    ).rejects.toThrow(ConvexError);
   });
 
   test("the sent-back page renders the note + a revise form, and resubmit is a POST", async () => {
