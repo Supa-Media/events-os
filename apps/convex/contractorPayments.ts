@@ -19,14 +19,21 @@
  *   - INTERNAL: the treasurer nudge/escalation sweep and the tax-document
  *     retention purge, both driven from `crons.ts`.
  *
- * TWO ENTRY POINTS, ONE RECORD (founder, 2026-08-14):
+ * ONE ENTRY POINT (2026-12-09):
  *   staff pre-fills → `draft` → `sent` → contractor completes → `submitted`
- *   blank request   →                                           `submitted`
- * From `submitted` on there is one queue and one route. `origin` is what stays
- * different, and it buys exactly two enforced consequences: a `self_serve` row
- * arrives UNCODED and `approve` refuses until a human codes it, and a
- * `staff_prefilled` row's terms are read-only to the contractor (the server
- * ignores those keys on the public submit rather than trusting the page).
+ * A payment only exists because a staff member created it and sent the link,
+ * so only people the team chose can submit. There used to be a second, blank
+ * self-serve request form (founder, 2026-08-14); it was removed after anonymous
+ * probes filed fake requests through it, and no real person had ever used it.
+ * Old `self_serve` rows still exist, so `origin` keeps that value and its rule:
+ * such a row is UNCODED and `approve` refuses until a human codes it. A
+ * `staff_prefilled` row's terms are read-only to the contractor (the submit
+ * function has no parameters for them).
+ *
+ * The public functions the contractor page needs (`completeAgreement`,
+ * `publicTaxDocUploadUrl`, `linkPublicBankAccount`) are INTERNAL, reachable
+ * only through the /api/contract/* routes, which do the per-IP rate limiting
+ * and keep the Increase external-account id server-side.
  *
  * INVARIANTS:
  *  - Money is ALWAYS a non-negative INTEGER number of cents, bounded by
@@ -60,7 +67,6 @@
 import {
   query,
   mutation,
-  action,
   internalQuery,
   internalMutation,
   internalAction,
@@ -1918,8 +1924,7 @@ export const codingOptionsForScope = query({
 });
 
 /**
- * The chapter behind a public /contract link, plus the coding vocabulary the
- * blank request form offers.
+ * The chapter behind a public /contract link.
  *
  * THE ROSTER STAYS OFF THIS PAGE, exactly as it does on the reimburse page:
  * category names are already public via the ledger, but naming real people by
@@ -2082,7 +2087,7 @@ export const publicByToken = query({
  * orphan blob, which the storage sweep handles — the same shape the reimburse
  * page's pre-submit upload already has.
  */
-export const publicTaxDocUploadUrl = mutation({
+export const publicTaxDocUploadUrl = internalMutation({
   args: { token: v.string(), clientIp: v.optional(v.string()) },
   handler: async (ctx, { token, clientIp }) => {
     const row = await paymentByToken(ctx, token);
@@ -2358,7 +2363,7 @@ async function attachInvoice(
  * carries, which is what makes a later terms edit detectable as "this
  * signature is stale" rather than silently inherited.
  */
-export const completeAgreement = mutation({
+export const completeAgreement = internalMutation({
   args: {
     token: v.string(),
     payeeName: v.string(),
@@ -2545,171 +2550,6 @@ export const completeAgreement = mutation({
   },
 });
 
-/**
- * A BLANK request: somebody asking to be paid, with nothing pre-approved.
- *
- * The founder's second mode — "a blank one that's not approved yet but goes
- * into a flow where we ask the treasurer." It lands `submitted` and UNCODED,
- * and `approve` refuses to release money until a human has said which budget
- * it belongs to. The requester's own claim about what it is for is a starting
- * point for that conversation, not evidence, so it goes in `agreementNotes`
- * rather than into the coding fields.
- */
-export const submitPublicRequest = mutation({
-  args: {
-    chapterSlug: v.string(),
-    payeeName: v.string(),
-    payeeEmail: v.string(),
-    payeePhone: v.optional(v.string()),
-    payeeBusinessName: v.optional(v.string()),
-    serviceDescription: v.string(),
-    serviceDate: v.optional(v.number()),
-    requestedAmountCents: v.number(),
-    agreementNotes: v.optional(v.string()),
-    taxDocStorageId: v.id("_storage"),
-    taxDocKind: v.union(...CONTRACTOR_TAX_DOC_KINDS.map((k) => v.literal(k))),
-    taxDocFileName: v.optional(v.string()),
-    // When they signed it — required for the W-8 kinds, which expire, and
-    // meaningless for a W-9, which doesn't. Present here for the same reason it
-    // is on `completeAgreement`: without it a W-8 arriving through the blank
-    // request form is stored undated, `taxDocIsCurrent` reads an undated W-8 as
-    // expired, and the contractor is asked for a fresh form on their next
-    // payment despite having given us a perfectly current one.
-    taxDocSignedAt: v.optional(v.number()),
-    // Their own invoice, optional — validated and attached by `attachInvoice`.
-    invoiceStorageId: v.optional(v.id("_storage")),
-    invoiceFileName: v.optional(v.string()),
-    externalAccountId: v.string(),
-    bankAccountLast4: v.string(),
-    signature: v.string(),
-    clientIp: v.optional(v.string()),
-  },
-  handler: async (ctx, args) => {
-    // `central` resolves here exactly as a chapter slug does, so a self-serve
-    // request filed from `/contract/central` lands in central's queue rather
-    // than 404ing on a page that renders perfectly well.
-    const resolved = await resolveContractScope(ctx, args.chapterSlug);
-    if (!resolved) {
-      throw new ConvexError({
-        code: "NOT_FOUND",
-        message: "We couldn't find that page.",
-      });
-    }
-    const email = normalizeEmail(args.payeeEmail);
-    if (!email) {
-      throw new ConvexError({
-        code: "INVALID_INPUT",
-        message: "We need an email address to send your confirmation to.",
-      });
-    }
-    if (args.clientIp) {
-      await assertContractNotRateLimited(
-        ctx,
-        `contract_submit_ip:${cap(args.clientIp, 100)}`,
-        CONTRACT_SUBMIT_MAX,
-      );
-    }
-    await assertContractNotRateLimited(
-      ctx,
-      `contract_submit_email:${email}`,
-      CONTRACT_SUBMIT_MAX,
-    );
-    const signature = cap(args.signature, 200);
-    if (signature.length < 2) {
-      throw new ConvexError({
-        code: "INVALID_INPUT",
-        message: "Type your name to confirm this request.",
-      });
-    }
-
-    // Best-effort roster link by email — the same "match if we can, carry on if
-    // not" posture the public reimburse path takes. It is a convenience for the
-    // reviewer, never an identity claim.
-    const personMatch = await ctx.db
-      .query("people")
-      .withIndex("by_email", (q) => q.eq("email", email))
-      .first();
-    // For a CHAPTER request the roster match must be that chapter's own person.
-    // For a CENTRAL one there is no roster to match against, so any roster row
-    // with this email is the best available link — still a convenience for the
-    // reviewer, still never an identity claim.
-    const personId =
-      personMatch &&
-      (resolved.scope === CENTRAL || personMatch.chapterId === resolved.scope)
-        ? personMatch._id
-        : undefined;
-
-    const { id } = await createContractorPayment(ctx, {
-      chapterId: resolved.scope,
-      origin: "self_serve",
-      status: "submitted",
-      payeeName: args.payeeName,
-      payeeEmail: email,
-      payeePhone: args.payeePhone,
-      payeeBusinessName: args.payeeBusinessName,
-      ...(personId ? { personId } : {}),
-      serviceDescription: args.serviceDescription,
-      serviceDate: args.serviceDate,
-      agreedAmountCents: args.requestedAmountCents,
-      agreementNotes: args.agreementNotes,
-    });
-
-    const row = (await ctx.db.get(id))!;
-    await attachTaxDocument(
-      ctx,
-      row,
-      args.taxDocStorageId,
-      args.taxDocKind,
-      args.taxDocFileName,
-      args.taxDocSignedAt,
-    );
-    if (args.invoiceStorageId) {
-      await attachInvoice(ctx, row, args.invoiceStorageId, args.invoiceFileName);
-    }
-    const now = Date.now();
-    await ctx.db.patch(id, {
-      externalAccountId: args.externalAccountId,
-      bankAccountLast4: cap(args.bankAccountLast4, 4),
-      acceptedAt: now,
-      acceptedTermsVersion: 1,
-      acceptedSignature: signature,
-      ...(args.clientIp ? { acceptedIp: cap(args.clientIp, 100) } : {}),
-      updatedAt: now,
-    });
-
-    await ctx.scheduler.runAfter(
-      0,
-      internal.contractorPayments.sendSubmittedNotices,
-      { contractorPaymentId: id },
-    );
-    return { reference: contractorReferenceFor(id), token: row.token };
-  },
-});
-
-/** An upload URL for the BLANK public request form, which has no token yet.
- *  Scoped to a real chapter slug and rate-limited by IP — the same bargain the
- *  reimburse page's `preSubmitUploadUrl` strikes. */
-export const publicRequestUploadUrl = mutation({
-  args: { chapterSlug: v.string(), clientIp: v.optional(v.string()) },
-  handler: async (ctx, { chapterSlug, clientIp }) => {
-    const resolved = await resolveContractScope(ctx, chapterSlug);
-    if (!resolved) {
-      throw new ConvexError({
-        code: "NOT_FOUND",
-        message: "We couldn't find that page.",
-      });
-    }
-    if (clientIp) {
-      await assertContractNotRateLimited(
-        ctx,
-        `contract_upload_ip:${cap(clientIp, 100)}`,
-        CONTRACT_UPLOAD_MAX,
-      );
-    }
-    return await ctx.storage.generateUploadUrl();
-  },
-});
-
 /** Rate-limit gate for the bank-link action, which cannot query the DB itself.
  *  Split out for the same reason `assertBankLinkNotRateLimited` is in
  *  `reimbursements.ts`: an action has no `ctx.db`. */
@@ -2739,7 +2579,7 @@ export const assertBankLinkNotRateLimited = internalMutation({
  * Validation runs BEFORE the rate-limit check and before any network call, so a
  * malformed number fails fast without spending either budget.
  */
-export const linkPublicBankAccount = action({
+export const linkPublicBankAccount = internalAction({
   args: {
     routingNumber: v.string(),
     accountNumber: v.string(),

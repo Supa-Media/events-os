@@ -262,7 +262,7 @@ describe("the books follow the budget", () => {
       return row!.token;
     });
     const storageId = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token,
       payeeName: AGREEMENT.payeeName,
       payeeEmail: AGREEMENT.payeeEmail,

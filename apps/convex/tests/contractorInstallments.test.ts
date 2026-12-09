@@ -191,7 +191,7 @@ async function scheduledAndSubmitted(
     return row!.token;
   });
   const storageId = await storeBlob(s.t);
-  await s.t.mutation(api.contractorPayments.completeAgreement, {
+  await s.t.mutation(internal.contractorPayments.completeAgreement, {
     token,
     payeeName: AGREEMENT.payeeName,
     payeeEmail: AGREEMENT.payeeEmail,
@@ -668,7 +668,7 @@ describe("a payment plan is part of the deal", () => {
       return row!.token;
     });
     const storageId = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token,
       payeeName: AGREEMENT.payeeName,
       payeeEmail: AGREEMENT.payeeEmail,

@@ -64,7 +64,7 @@ import {
 } from "./lib/sponsorPortalPage";
 import {
   renderContractAgreement,
-  renderContractForm,
+  renderContractNoLink,
   renderContractNotFound,
   renderContractStatus,
 } from "./lib/contractPage";
@@ -2109,7 +2109,7 @@ http.route({
     // The chapter row's own `slug` is optional in the schema; the page needs a
     // definite one to POST with, so the decoded path segment (which is what
     // resolved the chapter in the first place) is what it gets.
-    return html(renderContractForm({ ...chapter, slug }));
+    return html(renderContractNoLink({ ...chapter, slug }));
   }),
 });
 

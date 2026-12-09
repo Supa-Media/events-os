@@ -1558,8 +1558,8 @@ export const FINANCES_SECTIONS: Omit<AcademySection, "order">[] = [
       },
       {
         kind: "rule",
-        title: "A self-serve request arrives uncoded",
-        text: "Both entry points share one queue and one route from Needs review on. A request the contractor raised carries no coding. The requester's stated purpose is a starting point, not evidence. The server won't release money until someone with the books in front of them says which budget pays.",
+        title: "Every payment starts with a link you send",
+        text: "There is no open form where someone can ask to be paid. A staff member writes the agreement and sends the contractor a private link, and the contractor signs, adds a tax form and bank details there. If someone you worked with asks how to get paid, send them a link. Nobody else can get into the queue.",
       },
       {
         kind: "rule",
@@ -1595,16 +1595,16 @@ export const FINANCES_SECTIONS: Omit<AcademySection, "order">[] = [
       },
       {
         prompt:
-          "A blank request lands in the queue: $450, \"sound engineering for the March night.\" The terms look right and the person is real. Why can't you approve it yet?",
+          "A sound engineer who worked your March night opens your chapter's payment page and finds no form to fill in. What should happen?",
         options: [
-          "It arrived uncoded. Nobody has said which budget, event or project pays for it, and approval is refused until a human does",
-          "Blank requests always need a second approver before the first one",
-          "You can approve it; blank requests are approved exactly like pre-filled ones",
-          "It has to be re-entered as a pre-filled agreement before it can be approved",
+          "They should email their bank details to the Treasurer so the payment can be sent by hand",
+          "Someone on the team writes an agreement for the work and sends them the private link to sign",
+          "They should file a reimbursement instead, since there is no contractor form",
+          "They should wait; the form opens again at the end of the month",
         ],
-        answerIndex: 0,
+        answerIndex: 1,
         explanation:
-          "Both entry points share one queue and one route from Needs review on, but a self-serve request arrives UNCODED. The requester's stated purpose is a starting point, not evidence, so the server won't release money until someone with the books in front of them says which budget pays.",
+          "There is no open request form, on purpose: only people the team chose can submit. A staff member writes the agreement, which sets the terms and coding, and sends the link. Bank details never travel by email, and work bought is never a reimbursement.",
       },
       {
         prompt:

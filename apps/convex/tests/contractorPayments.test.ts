@@ -190,7 +190,7 @@ async function sendAndComplete(
     return row!.token;
   });
   const storageId = await storeBlob(s.t);
-  await s.t.mutation(api.contractorPayments.completeAgreement, {
+  await s.t.mutation(internal.contractorPayments.completeAgreement, {
     token,
     payeeName: AGREEMENT.payeeName,
     payeeEmail: AGREEMENT.payeeEmail,
@@ -533,7 +533,7 @@ describe("emptying a field is not silently ignored", () => {
       async (ctx) => (await ctx.db.get(contractorPaymentId))!.token,
     );
     const storageId = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token,
       payeeName: AGREEMENT.payeeName,
       payeeEmail: AGREEMENT.payeeEmail,
@@ -612,7 +612,7 @@ describe("the review sweep does not go permanently silent", () => {
 
     const token = await run(s.t, async (ctx) => (await ctx.db.get(id))!.token);
     const storageId = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token,
       payeeName: AGREEMENT.payeeName,
       payeeEmail: AGREEMENT.payeeEmail,
@@ -758,7 +758,7 @@ describe("separation of duties", () => {
       async (ctx) => (await ctx.db.get(contractorPaymentId))!.token,
     );
     const storageId = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token,
       payeeName: "Jane",
       payeeEmail: "treasurer@publicworship.life",
@@ -780,30 +780,13 @@ describe("separation of duties", () => {
 // ── 5. The approval gates ───────────────────────────────────────────────────
 describe("approval refuses what it should", () => {
   test("an uncoded self-serve request cannot be approved", async () => {
-    const { s } = await setup();
-    const storageId = await storeBlob(s.t);
-    const { token } = await s.t.mutation(
-      api.contractorPayments.submitPublicRequest,
-      {
-        chapterSlug: "new-york",
-        payeeName: "Sam Freelancer",
-        payeeEmail: "sam@example.com",
-        serviceDescription: "Photography for the outreach event",
-        requestedAmountCents: 40_000,
-        taxDocStorageId: storageId,
-        taxDocKind: "w9",
-        externalAccountId: "extacct_test",
-        bankAccountLast4: "2222",
-        signature: "Sam Freelancer",
-      },
+    // The blank self-serve form is gone (2026-12-09), but rows it made still
+    // exist: one stands in here as a submitted row with its coding stripped.
+    const { s, budgetId: originalBudget } = await setup();
+    const id = await sendAndComplete(s, originalBudget);
+    await run(s.t, (ctx) =>
+      ctx.db.patch(id, { origin: "self_serve", budgetId: undefined }),
     );
-    const id = await run(s.t, async (ctx) => {
-      const row = await ctx.db
-        .query("contractorPayments")
-        .withIndex("by_token", (q) => q.eq("token", token))
-        .unique();
-      return row!._id;
-    });
 
     const approver = await seedApprover(s);
     await expect(
@@ -847,7 +830,7 @@ describe("approval refuses what it should", () => {
       async (ctx) => (await ctx.db.get(contractorPaymentId))!.token,
     );
     const storageId = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token,
       payeeName: AGREEMENT.payeeName,
       payeeEmail: AGREEMENT.payeeEmail,
@@ -1046,7 +1029,7 @@ describe("the state machine refuses illegal moves", () => {
     expect(view?.reviewNote).toContain("wrong year");
 
     const storageId = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token,
       payeeName: AGREEMENT.payeeName,
       payeeEmail: AGREEMENT.payeeEmail,
@@ -1077,7 +1060,7 @@ describe("the state machine refuses illegal moves", () => {
     expect(view?.canEdit).toBe(true);
 
     const storageId = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token,
       payeeName: AGREEMENT.payeeName,
       payeeEmail: AGREEMENT.payeeEmail,
@@ -1147,7 +1130,7 @@ describe("the state machine refuses illegal moves", () => {
     const storageId = await storeBlob(s.t);
     // Already `submitted` — the contractor no longer holds the ball.
     await expect(
-      s.t.mutation(api.contractorPayments.completeAgreement, {
+      s.t.mutation(internal.contractorPayments.completeAgreement, {
         token,
         payeeName: "Someone Else",
         payeeEmail: "other@example.com",
@@ -1280,7 +1263,7 @@ describe("additional terms are signed; the file note stays private", () => {
       async (ctx) => (await ctx.db.get(contractorPaymentId))!.token,
     );
     const storageId = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token,
       payeeName: AGREEMENT.payeeName,
       payeeEmail: AGREEMENT.payeeEmail,
@@ -1424,7 +1407,7 @@ describe("the contractor's invoice", () => {
     );
     const taxStorageId = await storeBlob(s.t);
     const invoiceStorageId = await storeBlob(s.t);
-    await s.t.mutation(api.contractorPayments.completeAgreement, {
+    await s.t.mutation(internal.contractorPayments.completeAgreement, {
       token,
       payeeName: AGREEMENT.payeeName,
       payeeEmail: AGREEMENT.payeeEmail,
@@ -1490,36 +1473,30 @@ describe("the contractor's invoice", () => {
       }),
     ).rejects.toThrow(ConvexError);
   });
+});
 
-  test("a self-serve request can attach an invoice too", async () => {
+// ── Only people the team invited can submit ─────────────────────────────────
+describe("there is no open request form", () => {
+  test("/contract/<slug> without a token asks for a link, not a form", async () => {
     const { s } = await setup();
-    const taxStorageId = await storeBlob(s.t);
-    const invoiceStorageId = await storeBlob(s.t);
-    const { reference } = await s.t.mutation(
-      api.contractorPayments.submitPublicRequest,
-      {
-        chapterSlug: "new-york",
-        payeeName: "Sam Selfserve",
-        payeeEmail: "sam@example.com",
-        serviceDescription: "Stage design for the fall retreat weekend",
-        requestedAmountCents: 40_000,
-        taxDocStorageId: taxStorageId,
-        taxDocKind: "w9",
-        invoiceStorageId,
-        invoiceFileName: "sam-invoice.pdf",
-        externalAccountId: "extacct_test",
-        bankAccountLast4: "1234",
-        signature: "Sam Selfserve",
-      },
+    const res = await s.t.fetch("/contract/new-york");
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("You need a payment link");
+    expect(html).not.toContain('id="submit"');
+  });
+
+  test("the blank-request route is gone", async () => {
+    const { s } = await setup();
+    const res = await s.t.fetch("/api/contract/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chapterSlug: "new-york" }),
+    });
+    expect(res.status).toBe(404);
+    const rows = await run(s.t, (ctx) =>
+      ctx.db.query("contractorPayments").collect(),
     );
-    expect(reference).toBeTruthy();
-    const row = await run(s.t, (ctx) =>
-      ctx.db
-        .query("contractorPayments")
-        .filter((q) => q.eq(q.field("payeeName"), "Sam Selfserve"))
-        .first(),
-    );
-    expect(row!.invoiceFileName).toBe("sam-invoice.pdf");
-    expect(row!.invoiceStorageId).toBe(invoiceStorageId);
+    expect(rows).toHaveLength(0);
   });
 });

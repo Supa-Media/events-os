@@ -12,7 +12,7 @@
 import type { HttpRouter } from "convex/server";
 import { httpAction, query } from "../_generated/server";
 import type { ActionCtx } from "../_generated/server";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import {
@@ -236,7 +236,7 @@ export function registerReimburseApiRoutes(http: HttpRouter): void {
     method: "POST",
     handler: jsonPost(async (ctx, body, req) => {
       const clientIp = clientIpFromRequest(req);
-      const bank = await ctx.runAction(api.reimbursements.linkPublicBankAccount, {
+      const bank = await ctx.runAction(internal.reimbursements.linkPublicBankAccount, {
         routingNumber: String(body.routingNumber ?? ""),
         accountNumber: String(body.accountNumber ?? ""),
         accountHolderName: optStr(body.accountHolderName),
@@ -250,7 +250,7 @@ export function registerReimburseApiRoutes(http: HttpRouter): void {
             "We couldn't verify those bank details. Please double check them and try again.",
         });
       }
-      return await ctx.runMutation(api.reimbursements.submitPublicReimbursement, {
+      return await ctx.runMutation(internal.reimbursements.submitPublicReimbursement, {
         chapterSlug: String(body.chapterSlug ?? ""),
         payeeName: String(body.payeeName ?? ""),
         // Required now (SoD + reminder contact) — the mutation rejects a blank.
@@ -285,7 +285,7 @@ export function registerReimburseApiRoutes(http: HttpRouter): void {
     path: "/api/reimburse/pre-upload-url",
     method: "POST",
     handler: jsonPost((ctx, body, req) =>
-      ctx.runMutation(api.reimbursements.preSubmitUploadUrl, {
+      ctx.runMutation(internal.reimbursements.preSubmitUploadUrl, {
         chapterSlug: String(body.chapterSlug ?? ""),
         clientIp: clientIpFromRequest(req),
       }).then((uploadUrl) => ({ uploadUrl })),
@@ -300,7 +300,7 @@ export function registerReimburseApiRoutes(http: HttpRouter): void {
     method: "POST",
     handler: jsonPost(async (ctx, body) => {
       const uploadUrl = await ctx.runMutation(
-        api.reimbursements.publicUploadUrl,
+        internal.reimbursements.publicUploadUrl,
         { token: String(body.token ?? "") },
       );
       return { uploadUrl };
@@ -312,7 +312,7 @@ export function registerReimburseApiRoutes(http: HttpRouter): void {
     path: "/api/reimburse/attach-receipt",
     method: "POST",
     handler: jsonPost((ctx, body) =>
-      ctx.runMutation(api.reimbursements.attachPublicReceipt, {
+      ctx.runMutation(internal.reimbursements.attachPublicReceipt, {
         token: String(body.token ?? ""),
         lineId: String(body.lineId ?? "") as Id<"reimbursementLineItems">,
         receiptStorageId: String(
@@ -330,7 +330,7 @@ export function registerReimburseApiRoutes(http: HttpRouter): void {
     path: "/api/reimburse/resubmit",
     method: "POST",
     handler: jsonPost((ctx, body) =>
-      ctx.runMutation(api.reimbursements.resubmitPublicReimbursement, {
+      ctx.runMutation(internal.reimbursements.resubmitPublicReimbursement, {
         token: String(body.token ?? ""),
         lines: toRevisedLines(body.lines),
       }),

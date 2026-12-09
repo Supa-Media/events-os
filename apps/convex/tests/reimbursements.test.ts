@@ -290,7 +290,7 @@ async function resolvePublicBank(
     clientIp: string;
   }> = {},
 ): Promise<{ externalAccountId: string; last4?: string }> {
-  const result = await s.t.action(api.reimbursements.linkPublicBankAccount, {
+  const result = await s.t.action(internal.reimbursements.linkPublicBankAccount, {
     ...overrides,
     routingNumber: overrides.routingNumber ?? "011000015",
     accountNumber: overrides.accountNumber ?? "555000111",
@@ -358,7 +358,7 @@ async function submitTwoLine(
     funding: extra.funding,
     clientIp: extra.clientIp,
   });
-  return await s.t.mutation(api.reimbursements.submitPublicReimbursement, {
+  return await s.t.mutation(internal.reimbursements.submitPublicReimbursement, {
     chapterSlug: slug,
     payeeName: extra.payeeName ?? "Dana Rivers",
     payeeEmail: extra.payeeEmail ?? "dana@example.com",
@@ -833,7 +833,7 @@ describe("bank destination required at submit", () => {
   test("linkPublicBankAccount with no token resolves a destination with no request required — returns externalAccountId + last4", async () => {
     const t = newT();
     await setupChapter(t);
-    const result = await t.action(api.reimbursements.linkPublicBankAccount, {
+    const result = await t.action(internal.reimbursements.linkPublicBankAccount, {
       routingNumber: "011000015",
       accountNumber: "555000111",
     });
@@ -872,7 +872,7 @@ describe("bank destination required at submit", () => {
     await setupChapter(t);
     // The cap (20) is generous — exhaust it, then confirm the NEXT call trips.
     for (let i = 0; i < 20; i++) {
-      await t.action(api.reimbursements.linkPublicBankAccount, {
+      await t.action(internal.reimbursements.linkPublicBankAccount, {
         routingNumber: "011000015",
         accountNumber: "555000111",
         clientIp: "203.0.113.11",
@@ -880,7 +880,7 @@ describe("bank destination required at submit", () => {
     }
     let caught: unknown;
     try {
-      await t.action(api.reimbursements.linkPublicBankAccount, {
+      await t.action(internal.reimbursements.linkPublicBankAccount, {
         routingNumber: "011000015",
         accountNumber: "555000111",
         clientIp: "203.0.113.11",
@@ -895,7 +895,7 @@ describe("bank destination required at submit", () => {
 
     // A different IP is unaffected.
     await expect(
-      t.action(api.reimbursements.linkPublicBankAccount, {
+      t.action(internal.reimbursements.linkPublicBankAccount, {
         routingNumber: "011000015",
         accountNumber: "555000111",
         clientIp: "198.51.100.21",
@@ -1030,7 +1030,7 @@ describe("pre-submit receipt upload (public, no token)", () => {
     const t = newT();
     const s = await setupChapter(t);
     await setSlug(s, "nyc");
-    const url = await t.mutation(api.reimbursements.preSubmitUploadUrl, {
+    const url = await t.mutation(internal.reimbursements.preSubmitUploadUrl, {
       chapterSlug: "nyc",
       clientIp: "203.0.113.5",
     });
@@ -1041,7 +1041,7 @@ describe("pre-submit receipt upload (public, no token)", () => {
     const t = newT();
     await setupChapter(t);
     await expect(
-      t.mutation(api.reimbursements.preSubmitUploadUrl, {
+      t.mutation(internal.reimbursements.preSubmitUploadUrl, {
         chapterSlug: "does-not-exist",
       }),
     ).rejects.toBeInstanceOf(ConvexError);
@@ -1053,14 +1053,14 @@ describe("pre-submit receipt upload (public, no token)", () => {
     await setSlug(s, "nyc");
     // The cap (40) is generous — exhaust it, then confirm the NEXT call trips.
     for (let i = 0; i < 40; i++) {
-      await t.mutation(api.reimbursements.preSubmitUploadUrl, {
+      await t.mutation(internal.reimbursements.preSubmitUploadUrl, {
         chapterSlug: "nyc",
         clientIp: "203.0.113.7",
       });
     }
     let caught: unknown;
     try {
-      await t.mutation(api.reimbursements.preSubmitUploadUrl, {
+      await t.mutation(internal.reimbursements.preSubmitUploadUrl, {
         chapterSlug: "nyc",
         clientIp: "203.0.113.7",
       });
@@ -1074,7 +1074,7 @@ describe("pre-submit receipt upload (public, no token)", () => {
 
     // A different IP is unaffected — and it's a SEPARATE counter from submit's.
     await expect(
-      t.mutation(api.reimbursements.preSubmitUploadUrl, {
+      t.mutation(internal.reimbursements.preSubmitUploadUrl, {
         chapterSlug: "nyc",
         clientIp: "198.51.100.20",
       }),
@@ -2272,7 +2272,7 @@ describe("accountless receipt upload (token-scoped — replacing a receipt post-
       payeeEmail: "vera@example.com",
     });
     // Editable while submitted.
-    const url = await t.mutation(api.reimbursements.publicUploadUrl, { token });
+    const url = await t.mutation(internal.reimbursements.publicUploadUrl, { token });
     expect(typeof url).toBe("string");
 
     // Cancel it → terminal → upload now rejected.
@@ -2292,7 +2292,7 @@ describe("accountless receipt upload (token-scoped — replacing a receipt post-
       reimbursementId: req!._id,
     });
     await expect(
-      t.mutation(api.reimbursements.publicUploadUrl, { token }),
+      t.mutation(internal.reimbursements.publicUploadUrl, { token }),
     ).rejects.toBeInstanceOf(ConvexError);
   });
 });

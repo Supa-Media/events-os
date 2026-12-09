@@ -1356,7 +1356,7 @@ async function createExternalAccountRaw(
  * smuggle something bogus through) is dropped SILENTLY. `fundId` is still
  * always stripped: there's still no fund picker on this page.
  */
-export const submitPublicReimbursement = mutation({
+export const submitPublicReimbursement = internalMutation({
   args: {
     chapterSlug: v.string(),
     payeeName: v.string(),
@@ -1461,7 +1461,7 @@ export const submitPublicReimbursement = mutation({
  * post-submit, token-scoped `publicUploadUrl`/`attachPublicReceipt` pair below
  * stays for REPLACING a receipt on an already-editable request).
  */
-export const preSubmitUploadUrl = mutation({
+export const preSubmitUploadUrl = internalMutation({
   args: { chapterSlug: v.string(), clientIp: v.optional(v.string()) },
   handler: async (ctx, { chapterSlug, clientIp }) => {
     const chapter = await ctx.db
@@ -1840,7 +1840,7 @@ export const getPublicReimbursement = query({
  * the request is still editable (pre-approval / submitted); rejected once it's
  * under final review, paid, or otherwise terminal.
  */
-export const publicUploadUrl = mutation({
+export const publicUploadUrl = internalMutation({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
     const req = await byToken(ctx, token);
@@ -1864,7 +1864,7 @@ export const publicUploadUrl = mutation({
  * Attach an uploaded receipt to one of the claimant's own lines (token-scoped).
  * Valid only while the request is still editable.
  */
-export const attachPublicReceipt = mutation({
+export const attachPublicReceipt = internalMutation({
   args: {
     token: v.string(),
     lineId: v.id("reimbursementLineItems"),
@@ -1980,7 +1980,7 @@ async function applyRevisionAndResubmit(
  * trust boundary as `attachPublicReceipt`) with their revised per-line
  * substantiation. Backs the public token page's revise form.
  */
-export const resubmitPublicReimbursement = mutation({
+export const resubmitPublicReimbursement = internalMutation({
   args: { token: v.string(), lines: v.array(reviseLineValidator) },
   handler: async (ctx, { token, lines }) => {
     const req = await byToken(ctx, token);
@@ -2122,7 +2122,7 @@ export const beginLinkPublicBankAccount = internalQuery({
  * exist without this succeeding (owner mandate), while a RELINK attempt
  * simply leaves the request's existing destination untouched.
  */
-export const linkPublicBankAccount = action({
+export const linkPublicBankAccount = internalAction({
   args: { token: v.optional(v.string()), clientIp: v.optional(v.string()), ...linkBankAccountArgs },
   handler: async (
     ctx,
