@@ -27,7 +27,7 @@ import { normalizeEmail } from "./lib/access";
 import { siteUrl } from "./lib/siteUrl";
 
 /** How long an unused link stays open. */
-export const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The invite behind `token`, if it is open for this chapter right now. */
 export async function findOpenInvite(

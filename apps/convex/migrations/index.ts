@@ -120,6 +120,7 @@ import { chapterDirectorHiringView } from "./0099_chapter_director_hiring_view";
 import { edContractorApprove } from "./0100_ed_contractor_approve";
 import { cancelProbeContractRequests } from "./0101_cancel_probe_contract_requests";
 import { cancelProbeReimbursements } from "./0102_cancel_probe_reimbursements";
+import { deleteProbeRecords } from "./0103_delete_probe_records";
 
 /** One registered migration: a stable `name` (the ledger key) + its effect. */
 export type Migration = {
@@ -616,4 +617,7 @@ export const MIGRATIONS: Migration[] = [
   // 0102: cancels the fake reimbursements + last contract probe from
   // 2026-12-09 and deletes the probe contacts. See the file.
   cancelProbeReimbursements,
+  // 0103: permanently deletes those canceled probe records and their files.
+  // See the file.
+  deleteProbeRecords,
 ];
