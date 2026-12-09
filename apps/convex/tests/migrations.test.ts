@@ -384,6 +384,7 @@ const REGISTRY_NAMES = [
   "0100_ed_contractor_approve",
   "0101_cancel_probe_contract_requests",
   "0102_cancel_probe_reimbursements",
+  "0103_delete_probe_records",
 ];
 const SEEDED_HISTORICAL = [
   "backfillMissingDefaultColumns",
