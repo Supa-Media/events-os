@@ -52,7 +52,7 @@ import { registerJoinApiRoutes } from "./lib/joinApiRoutes";
 import { registerMarketingApiRoutes } from "./lib/marketingApiRoutes";
 import { registerBlogPageRoutes } from "./lib/blogPage";
 import {
-  renderReimburseForm,
+  renderReimburseSignIn,
   renderReimburseStatus,
   renderReimburseNotFound,
 } from "./lib/reimbursePage";
@@ -2058,7 +2058,9 @@ http.route({
         ? html(renderReimburseStatus(view, chapter.name, token, slug))
         : html(renderReimburseNotFound(), 404);
     }
-    return html(renderReimburseForm(chapter));
+    return html(
+      renderReimburseSignIn(chapter.name, appUrl("/reimburse-request")),
+    );
   }),
 });
 
@@ -2066,7 +2068,7 @@ http.route({
 // The accountless contractor surface, sibling of /reimburse/ above and served
 // the same way. Three states, chosen by the token and by the payment's own
 // status:
-//   no token          → the BLANK self-serve request form for the chapter.
+//   no token          → "you need a payment link" (no open request form).
 //   token + canEdit   → the PRE-FILLED agreement (terms read-only), which is
 //                       also where a sent-back payment lands.
 //   token + !canEdit  → the read-only status timeline.

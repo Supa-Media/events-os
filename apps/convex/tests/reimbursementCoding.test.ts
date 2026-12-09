@@ -903,62 +903,28 @@ describe("resubmission — the claimant's answer", () => {
 // ── 3. The public page's own HTTP surface ────────────────────────────────────
 
 describe("the public token page carries the same questions", () => {
-  test("POST /api/reimburse/submit carries a line's substantiation through", async () => {
+  test("there is no anonymous way to file a new reimbursement", async () => {
     const s = await setupChapter(newT());
     await setSlug(s, "nyc");
-    const receiptStorageId = await storeBlob(s.t);
-    const body = {
-      chapterSlug: "nyc",
-      payeeName: "Vera Volunteer",
-      payeeEmail: "vera@example.com",
-      purpose: "Event supplies",
-      routingNumber: "011000015",
-      accountNumber: "555000111",
-      lines: [
-        {
-          description: "Crew dinner",
-          amountCents: 4200,
-          transactionDate: Date.now(),
-          receiptStorageId,
-          expenseType: "meal",
-          businessPurpose: "Dinner with the crew after the Eden shoot in July",
-          headcount: 2,
-          attendees: [
-            { name: "Vera", affiliation: "volunteer" },
-            { name: "Sam", affiliation: "contractor" },
-          ],
-        },
-      ],
-    };
-    const res = await s.t.fetch("/api/reimburse/submit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    expect(res.status).toBe(200);
-    const { token } = (await res.json()) as { token: string };
-    const req = await reqByToken(s, token);
-    const [only] = await linesOf(s, req._id);
-    expect(only.expenseType).toBe("meal");
-    expect(only.headcount).toBe(2);
-    expect(only.attendees?.map((a) => a.affiliation)).toEqual([
-      "volunteer",
-      "contractor",
-    ]);
-
-    // An unrecognized enum is a friendly 400, not an opaque validator blowup.
-    const bad = await s.t.fetch("/api/reimburse/submit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...body,
-        lines: [{ ...body.lines[0], expenseType: "vibes" }],
-      }),
-    });
-    expect(bad.status).toBe(400);
-    expect(((await bad.json()) as { error: string }).error).toContain(
-      "expense type",
+    // The page points to sign-in instead of rendering a form.
+    const page = await s.t.fetch("/reimburse/nyc", { method: "GET" });
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain("Sign in to request a reimbursement");
+    expect(html).not.toContain('id="submit"');
+    // And the submit + pre-submit upload routes are gone.
+    for (const path of ["/api/reimburse/submit", "/api/reimburse/pre-upload-url"]) {
+      const res = await s.t.fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chapterSlug: "nyc" }),
+      });
+      expect(res.status).toBe(404);
+    }
+    const rows = await run(s.t, (ctx) =>
+      ctx.db.query("reimbursementRequests").collect(),
     );
+    expect(rows).toHaveLength(0);
   });
 
   test("the sent-back page renders the note + a revise form, and resubmit is a POST", async () => {

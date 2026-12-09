@@ -21,7 +21,6 @@ import {
   MIN_PURPOSE_LENGTH,
   type AttendeeAffiliation,
   type ExpenseType,
-  type ExternalAccountFunding,
 } from "@events-os/shared";
 import { codingPolicy } from "./transactionCoding";
 
@@ -58,27 +57,6 @@ function jsonPost(
       return errorJson(err);
     }
   });
-}
-
-/** The caller's IP from standard proxy headers (Convex's `httpAction` `req`
- *  has no `.ip` of its own). `x-forwarded-for` is a comma-separated hop chain
- *  that proxies APPEND to as a request passes through them, so the LAST entry
- *  is the address the platform's own edge proxy observed for its peer — the
- *  one entry the client cannot spoof. The FIRST entry (and everything before
- *  the last hop) is client-claimable: a client can send its own
- *  `x-forwarded-for` header with an arbitrary value prepended. Falls back to
- *  `x-real-ip`. Neither is guaranteed present (e.g. a direct, non-proxied
- *  request in a test), so the caller must treat this as best-effort. */
-function clientIpFromRequest(req: Request): string | undefined {
-  const forwarded = req.headers.get("x-forwarded-for");
-  const last = forwarded
-    ?.split(",")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .pop();
-  if (last) return last;
-  const real = req.headers.get("x-real-ip")?.trim();
-  return real || undefined;
 }
 
 /** Optional string field from an untrusted JSON body. */
@@ -148,49 +126,6 @@ function toCoding(it: Record<string, unknown>): LineCodingPayload {
   };
 }
 
-/** Coerce an untrusted line-items payload into the submit mutation's shape.
- *  Money + `transactionDate` are sanity-checked server-side; the receipt id is
- *  verified to belong to the chapter's storage; the substantiation block goes
- *  through `toCoding` above and is validated by the shared
- *  `codingFieldProblems` server-side.
- *
- *  `categoryId` rides along now (founder decision, 2026-08-1x — see
- *  `chapterForReimburse`'s doc) as a bare string, unvalidated HERE: the real
- *  gate is `sanitizePublicCategoryId` in `submitPublicReimbursement`, which
- *  drops anything that isn't a real, active, same-chapter category —
- *  SILENTLY, so this coercion step never has to distinguish "malformed" from
- *  "not ours" (an unauthenticated caller gets no signal either way). `fundId`
- *  stays UNCOLLECTED — there's still no fund picker on this page. */
-function toLines(raw: unknown): Array<
-  {
-    description: string;
-    amountCents: number;
-    receiptStorageId?: Id<"_storage">;
-    transactionDate?: number;
-    categoryId?: Id<"budgetCategories">;
-  } & LineCodingPayload
-> {
-  if (!Array.isArray(raw)) return [];
-  return raw.map((item) => {
-    const it = item as Record<string, unknown>;
-    return {
-      description: String(it.description ?? ""),
-      amountCents: Math.round(Number(it.amountCents)),
-      receiptStorageId: it.receiptStorageId
-        ? (it.receiptStorageId as Id<"_storage">)
-        : undefined,
-      transactionDate:
-        it.transactionDate != null && it.transactionDate !== ""
-          ? Math.round(Number(it.transactionDate))
-          : undefined,
-      categoryId: it.categoryId
-        ? (String(it.categoryId) as Id<"budgetCategories">)
-        : undefined,
-      ...toCoding(it),
-    };
-  });
-}
-
 /** Coerce an untrusted REVISION payload — the same substantiation block, but
  *  addressed to lines that already exist (`lineId`). */
 function toRevisedLines(raw: unknown): Array<
@@ -223,78 +158,13 @@ export function registerReimburseApiRoutes(http: HttpRouter): void {
     }),
   });
 
-  // Submit the request → { token, reference }. ORCHESTRATES the two steps a
-  // NEW reimbursement now requires: `linkPublicBankAccount` (an action, no
-  // token — the request doesn't exist yet) creates the real Increase
-  // External Account from the posted routing/account/type FIRST, THEN
-  // `submitPublicReimbursement` (a mutation) writes the request with the
-  // resulting `externalAccountId`. No request can be created without a full
-  // ACH destination (owner mandate) — a failed/unconfigured bank link
-  // surfaces as a 400 before anything is written.
-  http.route({
-    path: "/api/reimburse/submit",
-    method: "POST",
-    handler: jsonPost(async (ctx, body, req) => {
-      const clientIp = clientIpFromRequest(req);
-      const bank = await ctx.runAction(internal.reimbursements.linkPublicBankAccount, {
-        routingNumber: String(body.routingNumber ?? ""),
-        accountNumber: String(body.accountNumber ?? ""),
-        accountHolderName: optStr(body.accountHolderName),
-        funding: optStr(body.funding) as ExternalAccountFunding | undefined,
-        clientIp,
-      });
-      if (!bank.linked || !bank.externalAccountId) {
-        throw new ConvexError({
-          code: "BANK_LINK_FAILED",
-          message:
-            "We couldn't verify those bank details. Please double check them and try again.",
-        });
-      }
-      return await ctx.runMutation(internal.reimbursements.submitPublicReimbursement, {
-        chapterSlug: String(body.chapterSlug ?? ""),
-        payeeName: String(body.payeeName ?? ""),
-        // Required now (SoD + reminder contact) — the mutation rejects a blank.
-        payeeEmail: String(body.payeeEmail ?? ""),
-        payeePhone: optStr(body.payeePhone),
-        // Required (the "why") — the mutation rejects a blank.
-        purpose: String(body.purpose ?? ""),
-        requestPreApproval: body.requestPreApproval === true,
-        // When the claimant plans to buy (ms) — pre-approval asks only; the
-        // mutation rejects one on a plain submission (and sanity-checks the
-        // window server-side).
-        plannedPurchaseDate:
-          body.plannedPurchaseDate != null && body.plannedPurchaseDate !== ""
-            ? Math.round(Number(body.plannedPurchaseDate))
-            : undefined,
-        lines: toLines(body.lines),
-        // Never the raw routing/account numbers — only the Increase
-        // reference id + a display last-4 land in Convex.
-        externalAccountId: bank.externalAccountId,
-        bankAccountLast4: bank.last4,
-        // Forwarded so the mutation can rate-limit per IP (see reimbursements.ts).
-        clientIp,
-      });
-    }),
-  });
-
-  // Pre-submit receipt-upload URL — no token (the request doesn't exist yet),
-  // scoped by chapter slug + rate-limited per IP. The client uploads each
-  // line's receipt HERE before calling /api/reimburse/submit, then includes
-  // the returned storageId as that line's `receiptStorageId`.
-  http.route({
-    path: "/api/reimburse/pre-upload-url",
-    method: "POST",
-    handler: jsonPost((ctx, body, req) =>
-      ctx.runMutation(internal.reimbursements.preSubmitUploadUrl, {
-        chapterSlug: String(body.chapterSlug ?? ""),
-        clientIp: clientIpFromRequest(req),
-      }).then((uploadUrl) => ({ uploadUrl })),
-    ),
-  });
-
-  // Accountless receipt-upload URL (token-scoped) → { uploadUrl }. Kept for
-  // REPLACING a receipt on an already-editable, already-submitted request
-  // (the initial submission's receipts now go through pre-upload-url above).
+  // There is no anonymous submit or pre-submit upload route. They were removed
+  // on 2026-12-09 after anonymous probes filed fake reimbursements through
+  // them; a new reimbursement is filed in the app by a signed-in member
+  // (`submitReimbursement`). The token-scoped routes below remain so people
+  // who filed earlier can still follow up on their own request.
+  // Accountless receipt-upload URL (token-scoped) → { uploadUrl }. For
+  // REPLACING a receipt on an already-editable, already-submitted request.
   http.route({
     path: "/api/reimburse/upload-url",
     method: "POST",
