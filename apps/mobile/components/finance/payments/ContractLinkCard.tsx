@@ -10,7 +10,7 @@
  * eyeballing that it's the right one before it leaves.
  *
  * Copying is web-first (`copyToClipboard`) with the native share sheet as the
- * native path — the same split `reimbursements/index.tsx#shareRequestLink`
+ * native path — the same split `reimbursements/index.tsx#shareUrl`
  * uses. The original reason was that the clipboard module wasn't installed at
  * all; #806 added it, but the split still earns its keep for a NARROWER
  * reason: that module is `gated` (see `lib/clipboard.ts`), so on a binary

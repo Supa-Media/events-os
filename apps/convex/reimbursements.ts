@@ -65,6 +65,7 @@ import {
   internalAction,
 } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
+import { consumeInvite, requireOpenInvite } from "./reimbursementInvites";
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
@@ -1380,6 +1381,12 @@ export const submitPublicReimbursement = internalMutation({
      *  called some other way (e.g. directly in tests); the email-keyed check
      *  still applies. */
     clientIp: v.optional(v.string()),
+    /** The one-time link this came from (`reimbursementInvites.ts`). The
+     *  /api/reimburse/submit route always sends one and refuses without it;
+     *  it is optional here only because this function is internal and tests
+     *  call it directly. When present it must be open, and it is consumed in
+     *  this same transaction, so one link files exactly one request. */
+    inviteToken: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<{ token: string; reference: string }> => {
     const chapter = await ctx.db
@@ -1393,6 +1400,10 @@ export const submitPublicReimbursement = internalMutation({
       });
     }
     const chapterId = chapter._id;
+    const invite =
+      args.inviteToken !== undefined
+        ? await requireOpenInvite(ctx, args.inviteToken, chapterId)
+        : null;
 
     // Rate-limit BEFORE any write. `ipKey` is absent when the caller (or a
     // caller bypassing the httpAction) supplied no IP — the email-keyed check
@@ -1426,7 +1437,7 @@ export const submitPublicReimbursement = internalMutation({
       })),
     );
 
-    const { token, reference } = await createReimbursement(ctx, {
+    const { token, reference, reimbursementId } = await createReimbursement(ctx, {
       chapterId,
       payeeName: args.payeeName,
       payeeEmail: args.payeeEmail,
@@ -1439,6 +1450,8 @@ export const submitPublicReimbursement = internalMutation({
       personId,
       lines: sanitizedLines,
     });
+
+    if (invite) await consumeInvite(ctx, invite, reimbursementId);
 
     // Only record a key that was actually checked above.
     if (ipKey) await recordAttempt(ctx, `ip:${ipKey}`);
@@ -1462,8 +1475,13 @@ export const submitPublicReimbursement = internalMutation({
  * stays for REPLACING a receipt on an already-editable request).
  */
 export const preSubmitUploadUrl = internalMutation({
-  args: { chapterSlug: v.string(), clientIp: v.optional(v.string()) },
-  handler: async (ctx, { chapterSlug, clientIp }) => {
+  args: {
+    chapterSlug: v.string(),
+    clientIp: v.optional(v.string()),
+    /** Required by the route, like `submitPublicReimbursement`'s. */
+    inviteToken: v.optional(v.string()),
+  },
+  handler: async (ctx, { chapterSlug, clientIp, inviteToken }) => {
     const chapter = await ctx.db
       .query("chapters")
       .withIndex("by_slug", (q) => q.eq("slug", chapterSlug))
@@ -1473,6 +1491,9 @@ export const preSubmitUploadUrl = internalMutation({
         code: "NOT_FOUND",
         message: "We couldn't find that chapter.",
       });
+    }
+    if (inviteToken !== undefined) {
+      await requireOpenInvite(ctx, inviteToken, chapter._id);
     }
     const ipKey = capOptional(clientIp, 100);
     if (ipKey) {

@@ -1464,6 +1464,11 @@ export const FINANCES_SECTIONS: Omit<AcademySection, "order">[] = [
       },
       {
         kind: "rule",
+        title: "Someone outside the team? Send a one-time link",
+        text: "There is no open reimbursement form. A guest or vendor who spent money for you gets a **one-time link**: on Reimbursements, tap **Send a one-time link** and send it to them. It works for one request and expires after 14 days.",
+      },
+      {
+        kind: "rule",
         title: "Flagging says YOU made the charge",
         text: "Anyone can flag their own transactions, not only managers, and catching your own mistake early clears it fastest. The flag is separate from the charge's status: a row can be Closed AND an unpaid personal expense. A charge you don't recognize is not a flag. Freeze the card yourself, then tell your Treasurer.",
       },

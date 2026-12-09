@@ -1052,6 +1052,30 @@ export const reimbursementRequests = defineTable({
   // ref the function exists to prevent.
   .index("by_project", ["projectId"]);
 
+// ── One-time reimbursement links ─────────────────────────────────────────────
+/**
+ * A private, single-use link a team member makes for someone OUTSIDE the team
+ * to file one reimbursement (Dev2, 2026-12-09). There is no anonymous
+ * reimbursement form; this is the only way a person without an account can
+ * file one. The `token` is the secret in the URL. The invite is consumed in
+ * the same mutation that writes the request, so two submits can't both use it.
+ */
+export const reimbursementInvites = defineTable({
+  chapterId: v.id("chapters"),
+  token: v.string(),
+  createdByPersonId: v.id("people"),
+  /** Pre-fills the form; the person can still change them. */
+  payeeName: v.optional(v.string()),
+  payeeEmail: v.optional(v.string()),
+  createdAt: v.number(),
+  expiresAt: v.number(),
+  usedAt: v.optional(v.number()),
+  reimbursementId: v.optional(v.id("reimbursementRequests")),
+  revokedAt: v.optional(v.number()),
+})
+  .index("by_token", ["token"])
+  .index("by_chapter", ["chapterId"]);
+
 /** One receipt line within a reimbursement request. Per-line categorization +
  *  receipt; `matchedTransactionId` links a line to an already-synced txn so an
  *  approved reimbursement can't double-count spend that already posted. */

@@ -1,16 +1,20 @@
 /**
  * Public, accountless reimbursement page — server-rendered HTML served by
- * http.ts at /reimburse/<chapterSlug>[?token=]. Mirrors the ticketing landing
- * page: self-contained (inline CSS + vanilla JS), talks to the same-origin
- * /api/reimburse/* httpActions (see reimburseApiRoutes.ts). No login — a
- * request's secret token scopes its status page.
+ * http.ts at /reimburse/<chapterSlug>[?token=|?invite=]. Mirrors the ticketing
+ * landing page: self-contained (inline CSS + vanilla JS), talks to the
+ * same-origin /api/reimburse/* httpActions (see reimburseApiRoutes.ts). No
+ * login, but no anonymous filing either: a NEW request needs a one-time
+ * invite a team member made (`reimbursementInvites.ts`), and a request's
+ * secret token scopes its status.
  *
  * Visual spec: public-worship reimburse.html — cream paper, dark-red ink,
- * Corben display type. Two states:
- *   - NO TOKEN:          renderReimburseSignIn — no anonymous form; points
- *            to the app, where signed-in members file reimbursements.
- *   - STATUS (token):    renderReimburseStatus — the "after submitting" timeline
- *            (Submitted → Under review → Approved → Paid by ACH) + summary.
+ * Corben display type. States:
+ *   - FORM     (?invite= open): renderReimburseForm — payee, purpose, a
+ *              line-items grid with per-line category + per-line receipt,
+ *              pay-to bank, notes, live total, submit / ask-for-pre-approval.
+ *   - NO LINK  (neither, or a used/expired invite): renderReimburseSignIn.
+ *   - STATUS   (?token=): renderReimburseStatus — the "after submitting"
+ *              timeline (Submitted → Under review → Approved → Paid by ACH).
  *
  * The client script deliberately avoids template literals so it can be
  * assembled inside one. Every interpolated value is HTML-escaped.
@@ -21,7 +25,15 @@ import { FONTS, FAVICON } from "./landingPageStyles";
 // ── Types the render fns accept (structural — the orchestrator passes query
 //    results straight through) ────────────────────────────────────────────────
 
-/** Chapter display data (from api.lib.reimburseApiRoutes.chapterForReimburse).
+/** The one-time link a form was opened from: its token, plus whatever the
+ *  team member who made it filled in for the person they're sending it to. */
+export type ReimburseInviteView = {
+  token: string;
+  payeeName?: string;
+  payeeEmail?: string;
+};
+
+/** Chapter display data for the form (from api.lib.reimburseApiRoutes.chapterForReimburse).
  *  `categories` is the chapter's ACTIVE budget categories — id, name, and
  *  the §274(d) `expenseTypeHint` (founder decision, 2026-08-1x, reversing
  *  the earlier public-page privacy posture: "i don't see an issue with
@@ -227,17 +239,132 @@ function pubbar(chapterName: string): string {
 // ── FORM state ────────────────────────────────────────────────────────────────
 
 /**
- * What somebody sees at `/reimburse/<slug>` with no token. There is no
- * anonymous request form any more (removed 2026-12-09 after anonymous probes
- * filed fake reimbursements through it): a reimbursement is filed from the
- * app by a signed-in member, whose roster profile is who they are. Token
- * links for requests filed earlier still work.
+ * The blank submission form for a chapter. The client script populates the
+ * line-items grid (starting with one row), and for EACH line requires a
+ * description, amount, receipt, and transaction date. Receipts now upload
+ * BEFORE submit (via `/api/reimburse/pre-upload-url`, no token) — the client
+ * uploads every line's receipt first, then calls /api/reimburse/submit with
+ * each line's `receiptStorageId` + `transactionDate` already attached, plus
+ * the required bank destination (routing + account + type). An optional
+ * planned purchase date (in the pre-approval callout) rides along ONLY when
+ * the claimant taps "Ask for pre-approval" — it tells the approver when the
+ * spend is coming and drives the post-date receipt follow-up email. EACH
+ * LINE now opens with a category picker too (founder decision, 2026-08-1x
+ * — see `ReimburseChapterView`'s own doc): picking one pre-selects the
+ * expense-type control from its `expenseTypeHint`, mirroring
+ * `deriveExpenseType.ts`'s rule in the page's own vanilla JS
+ * (`REIMBURSE_CODING_SCRIPT`) — a manual expense-type change still sticks.
+ * It's a suggestion, correctable at review; categorization isn't a decision
+ * this page makes on the org's behalf.
+ */
+export function renderReimburseForm(
+  chapter: ReimburseChapterView,
+  invite: ReimburseInviteView,
+): string {
+  const init = JSON.stringify({
+    slug: chapter.slug,
+    // The one-time link this form was opened from. Both the receipt uploads
+    // and the submit carry it; the server refuses either without an open one.
+    invite: invite.token,
+    name: chapter.name,
+    // The org's rule, handed to the form so it asks for attendee names at
+    // exactly the headcount the server requires them at.
+    namesMax: chapter.namesMaxHeadcount,
+    minPurpose: chapter.minPurposeLength,
+    // Active categories + their §274(d) hint, for the per-line picker.
+    categories: chapter.categories,
+  }).replace(/</g, "\\u003c");
+
+  return `<!doctype html>
+<html lang="en"><head>${head(`Get reimbursed — ${chapter.name}`)}</head>
+<body>
+${SYMBOLS}
+${pubbar(chapter.name)}
+<div class="wrap-main">
+  <div class="hero">
+    <span class="ic"><svg ${ICON_ATTRS}><use href="#i-receipt"/></svg></span>
+    <h1>Get reimbursed</h1>
+    <p>${esc(chapter.name)} — tell us what you spent and we'll pay you back by direct deposit once a finance manager approves.</p>
+    <p class="xs faint mt8">This link is just for you and works for one request. Don't forward it.</p>
+  </div>
+
+  <div class="card">
+    <div class="col gap16">
+      <div class="two">
+        <div class="field"><span class="fl">Your name</span><input id="f_name" class="forminput" autocomplete="name" placeholder="First and last name" value="${esc(invite.payeeName ?? "")}"></div>
+        <div class="field"><span class="fl">Email</span><input id="f_email" class="forminput" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(invite.payeeEmail ?? "")}"></div>
+      </div>
+
+      <div class="field">
+        <span class="fl">What's this for?</span>
+        <textarea id="f_purpose" class="forminput" rows="2" placeholder="What was this spend for? (e.g. Snacks + gaffer tape for Worship with Strangers · July)"></textarea>
+        <span class="xs faint">A finance manager will file this under the right budget when they review it.</span>
+      </div>
+
+      <div class="field">
+        <span class="fl">Line items</span>
+        <div class="li-head"><span>Description</span><span>Date</span><span style="text-align:right">Amount</span><span></span></div>
+        <div class="col gap12" id="lines"></div>
+        <button id="addline" class="btn btn-ghost sm mt4" style="align-self:flex-start"><svg ${ICON_ATTRS}><use href="#i-plus"/></svg>Add line item</button>
+        <span class="xs faint">Every line needs a receipt (photo or PDF), the date you paid, and a few details about what it was for — the IRS requires them, and they're what makes our public ledger honest.</span>
+      </div>
+
+      <div class="field">
+        <span class="fl">Pay to — your bank</span>
+        <div class="two">
+          <div class="field"><span class="fl" style="font-size:10px">Routing number</span><input id="f_routing" class="forminput" inputmode="numeric" maxlength="9" placeholder="9 digits"></div>
+          <div class="field"><span class="fl" style="font-size:10px">Account number</span><input id="f_account" class="forminput" inputmode="numeric" placeholder="Account number"></div>
+        </div>
+        <div class="two mt8">
+          <div class="field"><span class="fl" style="font-size:10px">Name on the account</span><input id="f_holder" class="forminput" placeholder="Defaults to your name above"></div>
+          <div class="field"><span class="fl" style="font-size:10px">Account type</span>
+            <select id="f_funding" class="forminput">
+              <option value="checking">Checking</option>
+              <option value="savings">Savings</option>
+            </select>
+          </div>
+        </div>
+        <span class="xs faint">We verify these with our bank partner and store only a reference id + the last 4 digits — never the full account number.</span>
+      </div>
+
+      <div class="field"><span class="fl">Notes (optional)</span><textarea id="f_notes" class="forminput" rows="2" placeholder="Anything the finance team should know…"></textarea></div>
+
+      <div class="callout"><b>Was this pre-approved?</b> If it wasn't already in the budget, tap "Ask for pre-approval" instead — surprises can be sent back.
+        <div class="field mt8"><span class="fl" style="font-size:10px">Asking for pre-approval? When do you plan to buy? (optional)</span><input id="f_planned" type="date" class="forminput" style="max-width:220px"></div>
+      </div>
+
+      <div class="callout err hide" id="formerr"></div>
+
+      <div class="divider" style="margin:4px 0"></div>
+      <div class="row between wrap gap12">
+        <div><span class="xs faint">Total to be reimbursed</span><div class="serif" id="total" style="font-size:24px">$0.00</div></div>
+        <div class="row gap8 wrap">
+          <button id="preapprove" class="btn btn-secondary"><svg ${ICON_ATTRS}><use href="#i-clock"/></svg>Ask for pre-approval</button>
+          <button id="submit" class="btn btn-primary"><svg ${ICON_ATTRS}><use href="#i-send"/></svg>Submit request</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="footnote">Your info is used only to process this reimbursement. Powered by Chapter&nbsp;OS.</div>
+</div>
+<script>window.__REIMB__=${init};</script>
+<script>${REIMBURSE_FORM_SCRIPT}</script>
+</body></html>`;
+}
+
+/**
+ * What somebody sees at `/reimburse/<slug>` without an open one-time link.
+ * There is no anonymous request form (removed 2026-12-09 after anonymous
+ * probes filed fake reimbursements through it): members file in the app, and
+ * someone outside the team gets a one-time link from a team member. A used,
+ * expired or revoked invite lands here too, with `usedInvite` set.
  */
 export function renderReimburseSignIn(
   chapterName: string,
   requestUrl: string | null,
+  usedInvite = false,
 ): string {
-  const cta = requestUrl
+  const cta = requestUrl && !usedInvite
     ? `<a class="btn btn-primary" href="${esc(requestUrl)}">Sign in to request</a>`
     : "";
   return `<!doctype html>
@@ -246,8 +373,12 @@ export function renderReimburseSignIn(
 ${SYMBOLS}
 ${pubbar(chapterName)}
 <div class="wrap-main" style="min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px">
-  <h1 class="serif" style="font-size:28px">Sign in to request a reimbursement</h1>
-  <p class="muted" style="max-width:380px">Reimbursements for ${esc(chapterName)} are requested in Chapter OS by people on the team. Sign in, or ask your Treasurer to add you.</p>
+  <h1 class="serif" style="font-size:28px">${usedInvite ? "This link has already been used" : "Sign in to request a reimbursement"}</h1>
+  <p class="muted" style="max-width:380px">${
+    usedInvite
+      ? "Each reimbursement link works for one request. If you need to file another, ask the person who sent it for a new link."
+      : `Reimbursements for ${esc(chapterName)} are requested in Chapter OS by people on the team. If you're not on the team, ask the person you're working with to send you a reimbursement link.`
+  }</p>
   ${cta}
 </div>
 </body></html>`;
@@ -649,6 +780,194 @@ function buildCoding(host,cfg,init,categories){
     return out;
   };
 }
+`;
+
+/** Form-state browser script: line-item grid, PRE-SUBMIT receipt upload,
+ *  required per-line date, required bank destination, total, submit. */
+const REIMBURSE_FORM_SCRIPT = `
+(function(){
+"use strict";
+var R=window.__REIMB__;
+${REIMBURSE_CODING_SCRIPT}
+
+function $(id){return document.getElementById(id);}
+function el(tag,cls){var n=document.createElement(tag);if(cls)n.className=cls;return n;}
+function svg(id,attrs){return '<svg '+(attrs||'fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"')+'><use href="#'+id+'"/></svg>';}
+function centsOf(s){var t=(''+s).replace(/[^0-9.]/g,'');var n=parseFloat(t);if(!isFinite(n)||n<0)return 0;return Math.round(n*100);}
+function money(c){return '$'+((c||0)/100).toFixed(2);}
+function showErr(msg){var e=$('formerr');e.textContent=msg;e.classList.remove('hide');window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});}
+function clearErr(){$('formerr').classList.add('hide');}
+/* "YYYY-MM-DD" (a <input type=date> value, local) → a ms timestamp at noon
+   local time (avoids UTC-midnight rollover reading as "yesterday"). */
+function dateToMs(s){
+  if(!s)return null;
+  var parts=s.split('-');if(parts.length!==3)return null;
+  var d=new Date(Number(parts[0]),Number(parts[1])-1,Number(parts[2]),12,0,0,0);
+  var t=d.getTime();
+  return isFinite(t)?t:null;
+}
+
+/* ── line rows ── */
+function addLine(){
+  var box=$('lines');
+  var line=el('div','line');
+  var row=el('div','li-row');
+  var desc=el('input','forminput desc');desc.placeholder='What did you buy?';
+  var dateWrap=el('div','datecell');
+  var date=el('input','forminput date');date.type='date';
+  dateWrap.appendChild(date);
+  var amt=el('input','forminput amt');amt.style.textAlign='right';amt.inputMode='decimal';amt.placeholder='$0.00';
+  amt.addEventListener('input',recalc);
+  var rm=el('button','btn btn-ghost sm rm');rm.style.padding='6px';rm.innerHTML=svg('i-x');
+  rm.addEventListener('click',function(){line.remove();recalc();});
+  row.appendChild(desc);row.appendChild(dateWrap);row.appendChild(amt);row.appendChild(rm);
+  var rc=el('div','li-receipt mt8 missing');
+  var file=el('input');file.type='file';file.accept='image/*,application/pdf';file.className='rfile';file.style.display='none';
+  var drop=el('button','dropzone');drop.type='button';drop.innerHTML=svg('i-upload')+'Add a receipt for this line — photo or PDF (required)';
+  drop.addEventListener('click',function(){file.click();});
+  file.addEventListener('change',function(){renderReceipt(rc,file,drop);});
+  rc.appendChild(file);rc.appendChild(drop);
+  line.appendChild(row);line.appendChild(rc);
+  /* Substantiation — the same block the revise form uses. Its read() is kept
+     on the row so collect() can pull the answers back out. */
+  var coding=el('div','col');
+  line.appendChild(coding);
+  line.__coding=buildCoding(coding,{namesMax:R.namesMax,minPurpose:R.minPurpose},null,R.categories);
+  box.appendChild(line);
+  recalc();
+}
+function renderReceipt(rc,file,drop){
+  var old=rc.querySelector('.receipt-chip');if(old)old.remove();
+  if(file.files&&file.files[0]){
+    drop.style.display='none';
+    rc.classList.remove('missing');
+    var chip=el('span','receipt-chip');
+    chip.innerHTML=svg('i-check')+'<span></span>';
+    chip.querySelector('span').textContent=file.files[0].name;
+    var x=el('button');x.type='button';x.innerHTML=svg('i-x');
+    x.addEventListener('click',function(){file.value='';chip.remove();drop.style.display='';rc.classList.add('missing');});
+    chip.appendChild(x);
+    rc.appendChild(chip);
+  }else{drop.style.display='';rc.classList.add('missing');}
+}
+function eachLine(fn){var ls=document.querySelectorAll('#lines .line');for(var i=0;i<ls.length;i++)fn(ls[i],i);}
+function recalc(){
+  var total=0;
+  eachLine(function(l){total+=centsOf(l.querySelector('.amt').value);});
+  $('total').textContent=money(total);
+}
+
+/* ── api ── */
+function api(path,body){
+  return fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Something went wrong');return j;});});
+}
+function uploadFile(file){
+  return api('/api/reimburse/pre-upload-url',{chapterSlug:R.slug,invite:R.invite}).then(function(r){
+    return fetch(r.uploadUrl,{method:'POST',headers:{'Content-Type':file.type||'application/octet-stream'},body:file})
+      .then(function(res){if(!res.ok)throw new Error('Upload failed');return res.json();})
+      .then(function(j){return j.storageId;});
+  });
+}
+
+/* ── collect + validate ── */
+function collect(){
+  var lines=[];var ok=true;var firstErr=null;
+  eachLine(function(l){
+    var desc=l.querySelector('.desc').value.trim();
+    var amt=centsOf(l.querySelector('.amt').value);
+    var dateVal=l.querySelector('.date').value;
+    var file=l.querySelector('.rfile');
+    file=file&&file.files&&file.files[0]?file.files[0]:null;
+    if(!desc&&amt===0&&!dateVal&&!file)return; /* skip a fully-blank row */
+    if(!desc&&!firstErr)firstErr='Every line needs a description.';
+    if(amt<=0&&!firstErr)firstErr='Every line needs an amount greater than $0.';
+    if(!dateVal&&!firstErr)firstErr='Every line needs the date you paid.';
+    if(!file&&!firstErr)firstErr='Every line needs a receipt (photo or PDF).';
+    if(!desc||amt<=0||!dateVal||!file){ok=false;return;}
+    /* The substantiation rides along as-is — the shared server-side rules
+       (codingFieldProblems) are the single authority on completeness, and
+       their message names the line it's about. */
+    var coding=l.__coding?l.__coding():{};
+    coding.description=desc;coding.amountCents=amt;
+    coding.transactionDate=dateToMs(dateVal);coding.file=file;
+    lines.push(coding);
+  });
+  if(ok&&lines.length===0){ok=false;firstErr='Add at least one line item.';}
+  return {ok:ok,error:firstErr,lines:lines};
+}
+
+/* ── submit ── */
+function submit(preApproval){
+  clearErr();
+  var name=$('f_name').value.trim();
+  if(!name)return showErr('Please add your name.');
+  var email=$('f_email').value.trim();
+  if(!email)return showErr('Please add your email.');
+  var purpose=$('f_purpose').value.trim();
+  var notes=$('f_notes').value.trim();
+  if(notes)purpose=(purpose?purpose+' — ':'')+notes;
+  if(!purpose)return showErr("Tell us what this reimbursement is for.");
+  var c=collect();
+  if(!c.ok)return showErr(c.error||'Please fix the highlighted line items.');
+  var routing=$('f_routing').value.replace(/[^0-9]/g,'');
+  var account=$('f_account').value.replace(/[^0-9]/g,'');
+  if(routing.length!==9)return showErr('Routing number must be exactly 9 digits.');
+  if(account.length<4)return showErr('Please enter your full account number.');
+  var holder=$('f_holder').value.trim();
+  var funding=$('f_funding').value||'checking';
+  /* Planned purchase date rides only with "Ask for pre-approval" — the
+     backend rejects one on a plain submission. */
+  var planned=preApproval?dateToMs($('f_planned').value):null;
+
+  var btnP=$('submit'),btnA=$('preapprove');
+  btnP.disabled=true;btnA.disabled=true;
+
+  /* Upload every line's receipt FIRST, then submit with each line already
+     carrying its receiptStorageId. */
+  var chain=Promise.resolve();
+  c.lines.forEach(function(line){
+    chain=chain.then(function(){
+      return uploadFile(line.file).then(function(storageId){
+        line.receiptStorageId=storageId;
+      });
+    });
+  });
+  chain.then(function(){
+    var payload={
+      chapterSlug:R.slug,
+      invite:R.invite,
+      payeeName:name,
+      payeeEmail:email,
+      purpose:purpose,
+      requestPreApproval:!!preApproval,
+      plannedPurchaseDate:planned==null?undefined:planned,
+      lines:c.lines.map(function(l){
+        return {description:l.description,amountCents:l.amountCents,transactionDate:l.transactionDate,receiptStorageId:l.receiptStorageId,
+          categoryId:l.categoryId,
+          expenseType:l.expenseType,businessPurpose:l.businessPurpose,travelFrom:l.travelFrom,travelTo:l.travelTo,
+          headcount:l.headcount,attendees:l.attendees,groupDescription:l.groupDescription};
+      }),
+      routingNumber:routing,
+      accountNumber:account,
+      accountHolderName:holder||undefined,
+      funding:funding
+    };
+    return api('/api/reimburse/submit',payload);
+  }).then(function(res){
+    window.location.href=window.location.pathname+'?token='+encodeURIComponent(res.token);
+  }).catch(function(err){
+    btnP.disabled=false;btnA.disabled=false;
+    showErr(err.message||'Something went wrong. Please try again.');
+  });
+}
+
+/* ── wire up ── */
+$('addline').addEventListener('click',function(){addLine();});
+$('submit').addEventListener('click',function(){submit(false);});
+$('preapprove').addEventListener('click',function(){submit(true);});
+addLine();
+})();
 `;
 
 /** Status-state browser script: attach a receipt to a line missing one, and —

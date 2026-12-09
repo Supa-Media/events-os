@@ -52,6 +52,7 @@ import { registerJoinApiRoutes } from "./lib/joinApiRoutes";
 import { registerMarketingApiRoutes } from "./lib/marketingApiRoutes";
 import { registerBlogPageRoutes } from "./lib/blogPage";
 import {
+  renderReimburseForm,
   renderReimburseSignIn,
   renderReimburseStatus,
   renderReimburseNotFound,
@@ -2058,8 +2059,22 @@ http.route({
         ? html(renderReimburseStatus(view, chapter.name, token, slug))
         : html(renderReimburseNotFound(), 404);
     }
+    // A one-time link a team member made (reimbursementInvites.ts) opens the
+    // form; nothing else does. A spent or expired link says so.
+    const inviteToken = url.searchParams.get("invite");
+    if (inviteToken) {
+      const invite = await ctx.runQuery(
+        internal.reimbursementInvites.openInvite,
+        { token: inviteToken, chapterSlug: slug },
+      );
+      if (invite) return html(renderReimburseForm(chapter, invite));
+    }
     return html(
-      renderReimburseSignIn(chapter.name, appUrl("/reimburse-request")),
+      renderReimburseSignIn(
+        chapter.name,
+        appUrl("/reimburse-request"),
+        inviteToken !== null,
+      ),
     );
   }),
 });

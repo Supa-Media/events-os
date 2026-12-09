@@ -77,6 +77,7 @@ import {
   processorFeeSchedule,
   reimbursementRequests,
   reimbursementLineItems,
+  reimbursementInvites,
   contractorPayments,
   contractorPaymentInstallments,
   contractorProfiles,
@@ -383,6 +384,9 @@ const schema = defineSchema({
   processorFeeSchedule,
   reimbursementRequests,
   reimbursementLineItems,
+  // One-time links a team member sends to someone outside the team to file
+  // one reimbursement. See `reimbursementInvites.ts`.
+  reimbursementInvites,
   // Paying a contractor: an agreement (pre-filled + sent, or requested blank)
   // that ends in an ACH. Sibling of reimbursements, not a flavour of one — a
   // reimbursement pays back a receipt, this pays for work.
