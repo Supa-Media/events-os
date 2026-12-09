@@ -119,6 +119,7 @@ import { restoreLedgerPublishEdCd } from "./0098_restore_ledger_publish_ed_cd";
 import { chapterDirectorHiringView } from "./0099_chapter_director_hiring_view";
 import { edContractorApprove } from "./0100_ed_contractor_approve";
 import { cancelProbeContractRequests } from "./0101_cancel_probe_contract_requests";
+import { cancelProbeReimbursements } from "./0102_cancel_probe_reimbursements";
 
 /** One registered migration: a stable `name` (the ledger key) + its effect. */
 export type Migration = {
@@ -612,4 +613,7 @@ export const MIGRATIONS: Migration[] = [
   // 0101: cancels the three fake contractor requests from 2026-12-09's
   // anonymous probes. See the file.
   cancelProbeContractRequests,
+  // 0102: cancels the fake reimbursements + last contract probe from
+  // 2026-12-09 and deletes the probe contacts. See the file.
+  cancelProbeReimbursements,
 ];
