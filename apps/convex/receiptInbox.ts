@@ -529,14 +529,24 @@ export const resolvePersonByEmail = internalQuery({
  * nothing to match against) and route to the bookkeeper queue.
  */
 export const classifySender = internalQuery({
-  args: { email: v.string() },
+  args: {
+    email: v.string(),
+    /** `false` when the receiving server could NOT verify the message really
+     *  came from `email`'s domain (`senderIsAuthenticated`). A forged `From:`
+     *  must never borrow a teammate's identity: it skips the roster match and
+     *  falls to the domain check, so it's never `team`/`roster` — no
+     *  attribution to that person and no courtesy reply to their inbox.
+     *  Omitted (backfill, tests) = the old behaviour. */
+    authenticated: v.optional(v.boolean()),
+  },
   returns: v.object({
     senderClass: senderClassValidator,
     personId: v.union(v.id("people"), v.null()),
     chapterId: v.union(v.id("chapters"), v.null()),
   }),
-  handler: async (ctx, { email }) => {
-    const person = await lookupPersonByEmail(ctx, email);
+  handler: async (ctx, { email, authenticated }) => {
+    const person =
+      authenticated === false ? null : await lookupPersonByEmail(ctx, email);
     // A contact-only match (person-centric audiences Phase 1 — auto-created
     // from a donor gift, an import, or a public RSVP) is NOT a cardholder or
     // team member — treat it the same as no roster match at all, so an email
@@ -2364,8 +2374,25 @@ async function runPipeline(
       patch: { originalSenderEmail: senderEmail },
     });
   }
+  // A `From:` is just text — anyone can write `seyi@publicworship.life` there.
+  // Only a message the receiving server verified (DKIM or DMARC pass) may
+  // borrow a teammate's identity; anything else is classified by domain alone,
+  // so a forged teammate address gets no attribution and, crucially, no
+  // courtesy reply (2026-12-09: forged receipts every few minutes "from"
+  // seyi@/kansi@/lkupo@ made the inbox email those people a confirmation each
+  // time — backscatter).
+  // `received` is null only when there's no Resend key (dev/tests) or the
+  // fetch itself failed — nothing to judge, so the old behaviour stands. A
+  // record WITHOUT verdicts counts as unverified (`senderIsAuthenticated`).
+  const authenticated = received ? senderIsAuthenticated(received) : undefined;
+  if (authenticated === false) {
+    console.log(
+      `[receiptInbox] ${receiptId}: sender ${senderEmail} not verified (${JSON.stringify(received?.authentication ?? null)}) — not trusting the From: address`,
+    );
+  }
   const sender = await ctx.runQuery(internal.receiptInbox.classifySender, {
     email: senderEmail,
+    authenticated,
   });
   // Trust decides ATTRIBUTION + whether we reply at all — never a write. See
   // the module doc on capture-and-suggest.
@@ -2610,6 +2637,32 @@ interface ReceivedEmail {
   /** The message's raw headers, flattened one-per-name by Resend. Used to
    *  recover the true sender behind a mailing-list relay (`resolveListSender`). */
   headers: Record<string, string> | null;
+  /** SPF/DKIM/DMARC verdicts computed by Resend's receiving server — NOT read
+   *  from the message, so a sender can't forge them. `null` when Resend didn't
+   *  report them. Each is `pass | fail | gray | processing_failed | unknown`. */
+  authentication: ReceivedAuthentication | null;
+}
+
+export interface ReceivedAuthentication {
+  spf?: string | null;
+  dkim?: string | null;
+  dmarc?: string | null;
+}
+
+/**
+ * Did the receiving server verify that this message really came from its
+ * `From:` domain? DKIM `pass` (Resend reports `gray` when the signature's
+ * domain doesn't match `From:`) or DMARC `pass` is proof. SPF alone isn't: it
+ * checks the hidden envelope sender, not the `From:` a person sees. Missing
+ * verdicts (fetch failed, older mail) count as NOT verified — fail closed.
+ * Exported for direct unit testing.
+ */
+export function senderIsAuthenticated(
+  received: { authentication: ReceivedAuthentication | null } | null | undefined,
+): boolean {
+  const auth = received?.authentication;
+  if (!auth) return false;
+  return auth.dkim === "pass" || auth.dmarc === "pass";
 }
 
 /**
@@ -2639,6 +2692,14 @@ export async function fetchReceivedEmail(emailId: string): Promise<ReceivedEmail
       text: typeof json?.text === "string" ? json.text : null,
       headers:
         json?.headers && typeof json.headers === "object" ? json.headers : null,
+      authentication:
+        json?.authentication && typeof json.authentication === "object"
+          ? {
+              spf: typeof json.authentication.spf === "string" ? json.authentication.spf : null,
+              dkim: typeof json.authentication.dkim === "string" ? json.authentication.dkim : null,
+              dmarc: typeof json.authentication.dmarc === "string" ? json.authentication.dmarc : null,
+            }
+          : null,
     };
   } catch {
     return null;

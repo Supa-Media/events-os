@@ -10,6 +10,7 @@ import {
   isReceiptInboxAddress,
   isReceiptInboxSelf,
   resolveListSender,
+  senderIsAuthenticated,
   headerValue,
   parseInlineForwardEnvelope,
   extractMerchantGuess,
@@ -290,6 +291,24 @@ describe("deriveMerchantFromEmail", () => {
         "Fwd: Your receipt from Blue Bottle Coffee",
       ),
     ).toBe("Blue Bottle Coffee");
+  });
+});
+
+/** Resend's receiving-server verdicts for a genuine message. */
+const PASS_AUTH = { spf: "pass", dkim: "pass", dmarc: "pass" };
+
+// ── senderIsAuthenticated (is the From: real?) ───────────────────────────────
+describe("senderIsAuthenticated", () => {
+  test("DKIM or DMARC pass proves the From: domain", () => {
+    expect(senderIsAuthenticated({ authentication: PASS_AUTH })).toBe(true);
+    expect(senderIsAuthenticated({ authentication: { spf: "gray", dkim: "pass", dmarc: "gray" } })).toBe(true);
+    expect(senderIsAuthenticated({ authentication: { spf: "fail", dkim: "gray", dmarc: "pass" } })).toBe(true);
+  });
+  test("SPF alone, failures, and missing verdicts are not proof", () => {
+    expect(senderIsAuthenticated({ authentication: { spf: "pass", dkim: "gray", dmarc: "gray" } })).toBe(false);
+    expect(senderIsAuthenticated({ authentication: { spf: "fail", dkim: "fail", dmarc: "fail" } })).toBe(false);
+    expect(senderIsAuthenticated({ authentication: null })).toBe(false);
+    expect(senderIsAuthenticated(null)).toBe(false);
   });
 });
 
@@ -2155,7 +2174,11 @@ describe("processInboundReceipt", () => {
 
     /** No attachments (an inline forward has none), and a received-email
      *  record carrying the group's relay headers + the forwarded body. */
-    function mockRelayedEmail(body: string, headers: Record<string, string>): string[] {
+    function mockRelayedEmail(
+      body: string,
+      headers: Record<string, string>,
+      authentication: Record<string, string> | null = PASS_AUTH,
+    ): string[] {
       const replies: string[] = [];
       process.env.RESEND_API_KEY = "test-key";
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -2164,7 +2187,7 @@ describe("processInboundReceipt", () => {
           return { ok: true, json: async () => ({ data: [] }) };
         }
         if (url.includes("/emails/receiving/")) {
-          return { ok: true, json: async () => ({ text: body, headers }) };
+          return { ok: true, json: async () => ({ text: body, headers, authentication }) };
         }
         // The courtesy reply — record who it was addressed to.
         if (url.includes("/emails")) {
@@ -2292,6 +2315,54 @@ describe("processInboundReceipt", () => {
       expect(batches).toHaveLength(0);
     });
 
+    // 2026-12-09: someone mailed the inbox every few minutes with a FORGED
+    // `From: seyi@publicworship.life`; each one was filed as Seyi's and earned
+    // Seyi a "we've received your receipt" email. An unverified From must not
+    // borrow a teammate's identity — no attribution, no reply.
+    test("a forged teammate From: (DKIM/DMARC not passing) gets no attribution and no reply", async () => {
+      const t = newT();
+      const s = await setupChapter(t);
+      await seedPerson(s, { email: "seyi@publicworship.life" });
+
+      const replies = mockRelayedEmail(
+        "Please find the receipt below.\nTotal $42.00",
+        {},
+        { spf: "gray", dkim: "gray", dmarc: "gray" },
+      );
+      const { receiptId } = await t.mutation(internal.receiptInbox.recordInboundReceipt, {
+        envelope: {
+          emailId: "email_forged_1",
+          fromEmail: "seyi@publicworship.life",
+          subject: "Fwd: receipt for the print order",
+        },
+      });
+      await t.action(internal.receiptInbox.processInboundReceipt, { receiptId });
+
+      const row = await run(t, (ctx) => ctx.db.get(receiptId));
+      expect(row?.senderClass).not.toBe("team");
+      expect(row?.senderClass).not.toBe("roster");
+      expect(replies).toHaveLength(0);
+      const batches = await run(t, (ctx) =>
+        ctx.db.query("receiptReplyBatches").take(5),
+      );
+      expect(batches).toHaveLength(0);
+    });
+
+    test("a received record with no verdicts at all is not trusted either", async () => {
+      const t = newT();
+      const s = await setupChapter(t);
+      await seedPerson(s, { email: "seyi@publicworship.life" });
+      mockRelayedEmail("Total $42.00", {}, null);
+      const { receiptId } = await t.mutation(internal.receiptInbox.recordInboundReceipt, {
+        envelope: { emailId: "email_forged_2", fromEmail: "seyi@publicworship.life", subject: "r" },
+      });
+      await t.action(internal.receiptInbox.processInboundReceipt, { receiptId });
+      const batches = await run(t, (ctx) =>
+        ctx.db.query("receiptReplyBatches").take(5),
+      );
+      expect(batches).toHaveLength(0);
+    });
+
     // ── The debounce, end to end ────────────────────────────────────────────
     // A person forwarding a stack of receipts (and a BACKFILL replaying months
     // of them) must earn ONE email, not one per receipt.
@@ -2409,7 +2480,7 @@ describe("processInboundReceipt", () => {
           return { ok: true, json: async () => ({ data: [] }) };
         }
         if (url.includes("/emails/receiving/")) {
-          return { ok: true, json: async () => ({ html, text, headers: null }) };
+          return { ok: true, json: async () => ({ html, text, headers: null, authentication: PASS_AUTH }) };
         }
         return { ok: false, status: 500, text: async () => "no" };
       }) as unknown as typeof fetch;
