@@ -383,6 +383,7 @@ const REGISTRY_NAMES = [
   "0099_chapter_director_hiring_view",
   "0100_ed_contractor_approve",
   "0101_cancel_probe_contract_requests",
+  "0102_cancel_probe_reimbursements",
 ];
 const SEEDED_HISTORICAL = [
   "backfillMissingDefaultColumns",
