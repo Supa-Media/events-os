@@ -187,8 +187,9 @@ function TeamCell({
       <Popover visible={visible} onClose={close} anchor={anchor}>
         <View className="py-1">
           {options.length === 0 ? (
-            <Text className="px-3 py-2 text-sm text-muted">
-              No teams configured
+            <Text className="max-w-xs px-3 py-2 text-sm text-muted">
+              No teams yet. Teams come from the Team column in Crew
+              expectations, below.
             </Text>
           ) : (
             options.map((o) => (

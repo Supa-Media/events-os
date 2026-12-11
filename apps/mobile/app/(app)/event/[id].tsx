@@ -16,6 +16,7 @@ import {
   BackLink,
   Card,
   Button,
+  EmptyState,
   SectionHeader,
   PersonPicker,
   Icon,
@@ -867,6 +868,42 @@ export default function EventDetailScreen() {
                   }
                 />
               </View>
+            ) : !meView &&
+              resolvedModules !== undefined &&
+              (moduleData?.disabledCore ?? []).includes(
+                "volunteer_expectations",
+              ) ? (
+              /* The template turned the expectations area off (every Blank
+                 event, Worship With Strangers…), so this tab would show WHO
+                 but never WHAT — and the volunteers' Team picker has no teams
+                 to offer, since those come from this grid's team column.
+                 Offer it in place rather than only behind "+ Area"; enabling
+                 seeds the default columns (incl. the team list). */
+              <Narrow>
+                <SectionHeader title="Crew expectations" />
+                <EmptyState
+                  icon="users"
+                  title="No duties set up yet"
+                  message="Add crew expectations to set up teams and list what each team is expected to do."
+                  action={
+                    <Button
+                      title="Add crew expectations"
+                      icon="plus"
+                      onPress={() =>
+                        void run(
+                          () =>
+                            toggleCoreModule({
+                              eventId,
+                              key: "volunteer_expectations",
+                              enabled: true,
+                            }),
+                          { errorTitle: "Couldn't add crew expectations" },
+                        )
+                      }
+                    />
+                  }
+                />
+              </Narrow>
             ) : null}
           </View>
         ) : (
