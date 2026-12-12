@@ -35,6 +35,7 @@ import type * as campaignApprovalEmails from "../campaignApprovalEmails.js";
 import type * as campaignPolls from "../campaignPolls.js";
 import type * as campaignTemplates from "../campaignTemplates.js";
 import type * as campaigns from "../campaigns.js";
+import type * as cardIssuanceDiagnostics from "../cardIssuanceDiagnostics.js";
 import type * as cardStatusNotices from "../cardStatusNotices.js";
 import type * as cards from "../cards.js";
 import type * as chaseFollowUps from "../chaseFollowUps.js";
@@ -548,6 +549,7 @@ declare const fullApi: ApiFromModules<{
   campaignPolls: typeof campaignPolls;
   campaignTemplates: typeof campaignTemplates;
   campaigns: typeof campaigns;
+  cardIssuanceDiagnostics: typeof cardIssuanceDiagnostics;
   cardStatusNotices: typeof cardStatusNotices;
   cards: typeof cards;
   chaseFollowUps: typeof chaseFollowUps;
