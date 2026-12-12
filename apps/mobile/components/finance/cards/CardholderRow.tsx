@@ -36,6 +36,7 @@ import {
 import { colors } from "../../../lib/theme";
 import {
   cardStatusBadge,
+  isUnlinkedIncreaseCard,
   cardTypeLabel,
   receiptStatus,
   statusEmailNote,
@@ -59,7 +60,11 @@ export function CardholderRow({
   onCancel: () => void;
 }) {
   const { ref, anchor, visible, open, close } = useAnchor();
-  const status = cardStatusBadge(card.status, card.frozenByHolder);
+  const status = cardStatusBadge(
+    card.status,
+    card.frozenByHolder,
+    isUnlinkedIncreaseCard(card),
+  );
   const emailNote = statusEmailNote(card.lastStatusEmail);
   const receipts = receiptStatus(card);
   const receiptDue = receipts.tone === "warn";

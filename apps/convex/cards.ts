@@ -143,7 +143,7 @@ import {
   assertRoutingNumber,
   assertAccountNumber,
 } from "./increase";
-import { buildDigitalWallet } from "./lib/increaseApi";
+import { buildDigitalWallet, increaseEnvForMode } from "./lib/increaseApi";
 import { sendEmail, sendEmailReporting, emailShell } from "./ticketingEmails";
 import {
   emailButtonRow,
@@ -257,6 +257,11 @@ const cardSummaryValidator = v.object({
   // The last lock/unlock/cancel email to the cardholder, or null if none has
   // been sent since these were recorded (2026-11-24).
   lastStatusEmail: v.union(lastStatusEmailValidator, v.null()),
+  // True iff a real Increase card stands behind this row (`increaseCardId`
+  // set). False on a legacy (Relay) row, and on an Increase-source row whose
+  // issuance never reached Increase — that card can't authorize a charge or
+  // be revealed, so the UI must not present it as a usable "Active" card.
+  linkedToIncrease: v.boolean(),
 });
 
 const cardRequestSummaryValidator = v.object({
@@ -330,6 +335,7 @@ interface CardSummary {
   frozenByHolder: boolean;
   spentThisMonthCents: number;
   lastStatusEmail: Infer<typeof lastStatusEmailValidator> | null;
+  linkedToIncrease: boolean;
 }
 
 interface CardRequestSummary {
@@ -618,6 +624,7 @@ async function buildCardSummary(
     frozenByHolder: card.frozenByHolder === true,
     spentThisMonthCents,
     lastStatusEmail: card.lastStatusEmail ?? null,
+    linkedToIncrease: !!card.increaseCardId,
   };
 }
 
@@ -759,7 +766,9 @@ export const beginIssueCard = internalMutation({
       account && account.onboardingStatus === "active" && account.increaseAccountId
         ? account.increaseAccountId
         : null;
-    const hasKey = !!process.env.INCREASE_API_KEY;
+    // Is Increase wired up for THIS environment? Mode-aware: sandbox mode uses
+    // the sandbox key, production the production one.
+    const hasKey = !!increaseEnvForMode(sandboxMode).key;
 
     // Idempotent-ish: don't mint a second ACTIVE card for the same person — but
     // only when the existing active card is in the CURRENT Increase environment.
@@ -793,12 +802,33 @@ export const beginIssueCard = internalMutation({
         (c.source ?? "increase") === "increase" &&
         matchesMode(c.increaseCardId ?? null, sandboxMode),
     );
+    if (activeSame?.increaseCardId) {
+      return { kind: "existing", card: await buildCardSummary(ctx, activeSame) };
+    }
+
+    // NEVER SAVE A CARD THAT CAN'T EXIST. With Increase wired up for this
+    // environment but no active account to issue on, the old path still
+    // inserted an "active" row with no Increase card behind it. The holder
+    // then saw an "Active" card that no store could charge and whose details
+    // could never be shown ("This card isn't linked to Increase yet"), with no
+    // way to fix it from their screen (2026-12-12: a member's self-made card,
+    // and no card for him in the Increase dashboard). Refuse instead, before
+    // anything is written, and say why. The no-key case below still degrades
+    // on purpose: that is local dev and tests, where there is no vendor.
+    if (hasKey && !increaseAccountId) {
+      throw new ConvexError({
+        code: "NO_INCREASE_ACCOUNT",
+        message:
+          "This chapter's Increase account isn't ready for cards yet, so no card was made. A finance manager needs to finish setting up the account first.",
+      });
+    }
+
     if (activeSame) {
       // A previously-degraded row (no `increaseCardId`) is NOT permanently
       // stranded: if the vendor is now reachable (key + active account), RETRY
       // the Increase card creation on the SAME row instead of returning it
       // vendorless forever (it could never authorize otherwise).
-      if (!activeSame.increaseCardId && hasKey && increaseAccountId) {
+      if (hasKey && increaseAccountId) {
         return {
           kind: "created",
           card: await buildCardSummary(ctx, activeSame),
@@ -980,8 +1010,16 @@ async function runIssueCard(
     });
   } catch (err) {
     console.error("[cards] issueCard: Increase card create failed:", err);
-    // The `cards` row already exists — leave it as the degraded card.
-    return prep.card;
+    // The `cards` row already exists and stays as an UNLINKED row
+    // (`linkedToIncrease: false`): the UI shows it as not set up, with a
+    // "Try again" that comes back through `beginIssueCard`'s retry branch on
+    // this same row. What must NOT happen is returning it as if it worked —
+    // that is how a holder ended up with an "Active" card Increase never made.
+    throw new ConvexError({
+      code: "INCREASE_ISSUE_FAILED",
+      message:
+        "Increase didn't make the card, so it isn't ready to use yet. Try again in a minute.",
+    });
   }
 }
 
