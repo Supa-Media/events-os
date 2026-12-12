@@ -209,9 +209,18 @@ describe("createMyCard with Increase wired up", () => {
     delete process.env.INCREASE_API_BASE;
     mockFetch(null, 500);
 
-    expect(await errorCode(s.as.action(api.cards.createMyCard, {}))).toBe(
-      "INCREASE_ISSUE_FAILED",
-    );
+    let message = "";
+    try {
+      await s.as.action(api.cards.createMyCard, {});
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConvexError);
+      const data = (err as ConvexError<{ code?: string; message?: string }>).data;
+      expect(data.code).toBe("INCREASE_ISSUE_FAILED");
+      message = data.message ?? "";
+    }
+    // Increase's own reason reaches the person, not just a generic line.
+    expect(message).toContain("HTTP 500");
+    expect(message).toContain("boom");
     const rows = await cardsOf(s, me);
     expect(rows.length).toBe(1);
     expect(rows[0].increaseCardId).toBeUndefined();

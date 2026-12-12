@@ -143,7 +143,11 @@ import {
   assertRoutingNumber,
   assertAccountNumber,
 } from "./increase";
-import { buildDigitalWallet, increaseEnvForMode } from "./lib/increaseApi";
+import {
+  buildDigitalWallet,
+  describeIncreaseError,
+  increaseEnvForMode,
+} from "./lib/increaseApi";
 import { sendEmail, sendEmailReporting, emailShell } from "./ticketingEmails";
 import {
   emailButtonRow,
@@ -443,10 +447,13 @@ async function increasePost(
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    console.error(`[cards] POST ${path} failed:`, await res.text());
+    const bodyText = await res.text();
+    console.error(`[cards] POST ${path} failed:`, bodyText);
+    // Carry Increase's own status + title/detail (never the raw body), so a
+    // caller that surfaces the error (card issuance) can say WHY.
     throw new ConvexError({
       code: "INCREASE_ERROR",
-      message: "The Increase request failed. Please try again.",
+      message: `The Increase request failed (${describeIncreaseError(res.status, bodyText)}).`,
     });
   }
   return (await res.json()) as Record<string, unknown>;
@@ -1015,10 +1022,21 @@ async function runIssueCard(
     // "Try again" that comes back through `beginIssueCard`'s retry branch on
     // this same row. What must NOT happen is returning it as if it worked —
     // that is how a holder ended up with an "Active" card Increase never made.
+    // Say WHY. `increasePost` throws a ConvexError whose message carries
+    // Increase's own status + title/detail (`describeIncreaseError`, never the
+    // raw body). Hiding it behind a generic line left nobody able to tell a
+    // vendor outage from a setup problem without production log access. Only
+    // the person issuing the card sees it.
+    const reason =
+      err instanceof ConvexError &&
+      typeof (err.data as { message?: unknown } | undefined)?.message === "string"
+        ? (err.data as { message: string }).message
+        : null;
     throw new ConvexError({
       code: "INCREASE_ISSUE_FAILED",
-      message:
-        "Increase didn't make the card, so it isn't ready to use yet. Try again in a minute.",
+      message: reason
+        ? `Increase didn't make the card, so it isn't ready to use yet. ${reason}`
+        : "Increase didn't make the card, so it isn't ready to use yet. Try again in a minute.",
     });
   }
 }
