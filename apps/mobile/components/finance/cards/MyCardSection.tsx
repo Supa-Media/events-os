@@ -48,6 +48,7 @@ import {
 import {
   cardStatusBadge,
   cardTypeLabel,
+  isUnlinkedIncreaseCard,
   expLabel,
   maskedNumber,
   shortDate,
@@ -77,9 +78,14 @@ export function MyCardSection({ heading }: { heading?: string } = {}) {
   const revealCardDetails = useAction(api.cards.revealCardDetails);
   // HOLDER-ONLY, NOT rate-limited (decorative — see `cards.ts`'s doc comment).
   const fetchBillingAddress = useAction(api.cards.cardBillingAddress);
+  // Finishing an UNLINKED card (issuance never reached Increase): the same
+  // self-issue action as "Create my card", whose server side retries the
+  // Increase card on this SAME row rather than minting a second one.
+  const createMyCard = useAction(api.cards.createMyCard);
   const { run, toast, dismiss } = useActionRunner();
 
   const [freezing, setFreezing] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [revealing, setRevealing] = useState(false);
   const [revealed, setRevealed] = useState<RevealedCardDetails | null>(null);
   const [address, setAddress] = useState<BillingAddress | null | undefined>(
@@ -145,6 +151,14 @@ export function MyCardSection({ heading }: { heading?: string } = {}) {
     setFreezing(false);
   }
 
+  async function handleFinishSetup() {
+    setFinishing(true);
+    await run(() => createMyCard({}), {
+      errorTitle: "Couldn't finish setting up your card",
+    });
+    setFinishing(false);
+  }
+
   async function handleRevealDetails(cardId: Id<"cards">) {
     setRevealing(true);
     // Rewrite a RATE_LIMITED throw into a precise "try again in Xs/Xm"
@@ -191,7 +205,11 @@ export function MyCardSection({ heading }: { heading?: string } = {}) {
           card.validUntil != null ? shortDate(card.validUntil) : "Open"
         }`
       : "No limit";
-  const status = cardStatusBadge(card.status, card.frozenByHolder);
+  // No Increase card stands behind this row (issuance never reached Increase):
+  // not usable, so no "Active", no freeze, no reveal — say so and offer the
+  // retry instead.
+  const unlinked = isUnlinkedIncreaseCard(card);
+  const status = cardStatusBadge(card.status, card.frozenByHolder, unlinked);
   const receiptOverdue =
     card.status === "locked" ||
     (card.receiptGraceEndsAt != null && card.receiptGraceEndsAt <= Date.now());
@@ -259,11 +277,29 @@ export function MyCardSection({ heading }: { heading?: string } = {}) {
                 </View>
               ) : null}
 
+              {unlinked && card.status !== "canceled" ? (
+                <View className="gap-2">
+                  <View className="rounded-md border border-warn bg-warn-bg px-3 py-2">
+                    <Text className="text-xs text-warn">
+                      This card was never made at Increase, so it can't be used
+                      yet and there's nothing to activate. Try setting it up
+                      again.
+                    </Text>
+                  </View>
+                  <Button
+                    title="Finish setting up my card"
+                    icon="refresh-cw"
+                    loading={finishing}
+                    onPress={handleFinishSetup}
+                  />
+                </View>
+              ) : null}
+
               {/* Self-serve freeze — suspected foul play, instant + reversible
                 only by this holder. A card locked for another reason
                 (manager lock / receipt auto-lock) has no self-serve button
                 here — the banners above already explain why it's locked. */}
-              {card.status === "active" ? (
+              {unlinked ? null : card.status === "active" ? (
                 <Button
                   title="Freeze card"
                   variant="secondary"
@@ -285,7 +321,7 @@ export function MyCardSection({ heading }: { heading?: string } = {}) {
                 (see `cards.ts`'s `revealCardDetails`). Only offered while
                 the card is usable; native push provisioning ("Add to Apple
                 Wallet" one-tap) is explicitly deferred. */}
-              {card.status === "active" ? (
+              {card.status === "active" && !unlinked ? (
                 <Button
                   title="Show card details / Add to wallet"
                   variant="ghost"

@@ -62,14 +62,31 @@ export function daysUntil(ts: number, now = Date.now()): number {
 
 type StatusChip = { label: string; tone: BadgeTone; icon?: IconName };
 
+/** An Increase-source card with no Increase card behind it: issuance never
+ *  reached Increase, so it can't be charged or revealed. A legacy (Relay)
+ *  row is never "unlinked" in this sense — it was never meant to have one. */
+export function isUnlinkedIncreaseCard(card: {
+  source: string;
+  linkedToIncrease: boolean;
+}): boolean {
+  return card.source !== "legacy" && !card.linkedToIncrease;
+}
+
 /** The lifecycle badge shown in the cardholders table + member header. A
  *  `"locked"` card the CARDHOLDER self-froze (`frozenByHolder`) reads
  *  "Frozen" (danger tone — suspected foul play) rather than the generic
- *  manager/receipt "Locked" (warn tone). */
+ *  manager/receipt "Locked" (warn tone). An `unlinked` card (see
+ *  `isUnlinkedIncreaseCard`) reads "Not set up" rather than "Active": it
+ *  can't be used, and calling it active is what left a holder asking whether
+ *  they had to activate it. */
 export function cardStatusBadge(
   status: CardStatus,
   frozenByHolder = false,
+  unlinked = false,
 ): StatusChip {
+  if (unlinked && status !== "canceled") {
+    return { label: "Not set up", tone: "warn", icon: "alert-circle" };
+  }
   switch (status) {
     case "locked":
       return frozenByHolder
