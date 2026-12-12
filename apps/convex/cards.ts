@@ -143,7 +143,11 @@ import {
   assertRoutingNumber,
   assertAccountNumber,
 } from "./increase";
-import { buildDigitalWallet, increaseEnvForMode } from "./lib/increaseApi";
+import {
+  buildDigitalWallet,
+  describeIncreaseError,
+  increaseEnvForMode,
+} from "./lib/increaseApi";
 import { sendEmail, sendEmailReporting, emailShell } from "./ticketingEmails";
 import {
   emailButtonRow,
@@ -443,10 +447,13 @@ async function increasePost(
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    console.error(`[cards] POST ${path} failed:`, await res.text());
+    const bodyText = await res.text();
+    console.error(`[cards] POST ${path} failed:`, bodyText);
+    // Carry Increase's own status + title/detail (never the raw body), so a
+    // caller that surfaces the error (card issuance) can say WHY.
     throw new ConvexError({
       code: "INCREASE_ERROR",
-      message: "The Increase request failed. Please try again.",
+      message: `The Increase request failed (${describeIncreaseError(res.status, bodyText)}).`,
     });
   }
   return (await res.json()) as Record<string, unknown>;
