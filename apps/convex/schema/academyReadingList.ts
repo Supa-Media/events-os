@@ -6,7 +6,10 @@ export const readingListBookValidator = v.object({
   title: v.string(),
   author: v.string(),
   why: v.string(),
-  url: v.optional(v.string()),
+  coverUrl: v.optional(v.string()),
+  printUrl: v.optional(v.string()),
+  ebookUrl: v.optional(v.string()),
+  audioUrl: v.optional(v.string()),
 });
 
 /**

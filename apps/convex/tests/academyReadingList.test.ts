@@ -70,17 +70,17 @@ describe("the Academy reading list", () => {
     expect((await editor.as.query(api.academyReadingList.get, {})).canEdit).toBe(true);
     await editor.as.mutation(api.academyReadingList.save, {
       books: [
-        { ...BOOK, title: "  Second  ", url: "  " },
-        { ...BOOK, url: "https://example.com/book" },
+        { ...BOOK, title: "  Second  ", ebookUrl: "  " },
+        { ...BOOK, printUrl: "https://example.com/book" },
       ],
     });
     // Saving again updates the one row rather than adding another.
     await editor.as.mutation(api.academyReadingList.save, {
-      books: [{ ...BOOK, url: "https://example.com/book" }, { ...BOOK, title: "Second" }],
+      books: [{ ...BOOK, printUrl: "https://example.com/book" }, { ...BOOK, title: "Second" }],
     });
     const list = await reader.as.query(api.academyReadingList.get, {});
     expect(list.books).toEqual([
-      { ...BOOK, url: "https://example.com/book" },
+      { ...BOOK, printUrl: "https://example.com/book" },
       { ...BOOK, title: "Second" },
     ]);
     expect(list.updatedByName).toBe("trainer");
@@ -95,7 +95,7 @@ describe("the Academy reading list", () => {
     ).rejects.toThrow(/needs a title/);
     await expect(
       editor.as.mutation(api.academyReadingList.save, {
-        books: [{ ...BOOK, url: "javascript:alert(1)" }],
+        books: [{ ...BOOK, coverUrl: "javascript:alert(1)" }],
       }),
     ).rejects.toThrow(/http/);
   });

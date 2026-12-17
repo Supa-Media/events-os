@@ -1,15 +1,34 @@
 import { useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Image, Linking, Pressable, Text, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@events-os/convex/_generated/api";
 import { readingListProblems, type ReadingListBook } from "@events-os/shared";
-import { Button, Card, EmptyState, Icon, SectionHeader, TextField, ToastView } from "../ui";
+import {
+  Button,
+  Card,
+  EmptyState,
+  Icon,
+  type IconName,
+  SectionHeader,
+  TextField,
+  ToastView,
+} from "../ui";
 import { MoveControls } from "./editor/EditorBits";
 import { insertAt, moveItem, removeAt, replaceAt } from "./editor/listOps";
 import { colors } from "../../lib/theme";
 import { useActionRunner } from "../../lib/useActionToast";
 
 const BLANK: ReadingListBook = { title: "", author: "", why: "" };
+
+const LINK_INPUTS: {
+  field: "coverUrl" | "printUrl" | "ebookUrl" | "audioUrl";
+  label: string;
+}[] = [
+  { field: "coverUrl", label: "Cover picture link (optional)" },
+  { field: "printUrl", label: "Buy the book (optional)" },
+  { field: "ebookUrl", label: "Buy the ebook (optional)" },
+  { field: "audioUrl", label: "Buy the audiobook (optional)" },
+];
 
 /**
  * The Academy's Reading view: the books leaders read so they share one
@@ -59,27 +78,54 @@ export function ReadingList() {
   );
 }
 
+const BUY_LINKS: { field: "printUrl" | "ebookUrl" | "audioUrl"; label: string; icon: IconName }[] = [
+  { field: "printUrl", label: "Book", icon: "book" },
+  { field: "ebookUrl", label: "Ebook", icon: "tablet" },
+  { field: "audioUrl", label: "Audio", icon: "headphones" },
+];
+
 function BookCard({ book, number }: { book: ReadingListBook; number: number }) {
-  const { url } = book;
+  const links = BUY_LINKS.flatMap((l) => {
+    const url = book[l.field];
+    return url ? [{ ...l, url }] : [];
+  });
   return (
     <Card padding="md">
       <View className="flex-row items-start gap-3">
-        <View className="h-10 w-10 items-center justify-center rounded-lg bg-accent-soft">
-          <Text className="text-sm font-semibold text-accent">{number}</Text>
-        </View>
+        {book.coverUrl ? (
+          <Image
+            source={{ uri: book.coverUrl }}
+            accessibilityLabel={`Cover of ${book.title}`}
+            resizeMode="cover"
+            style={{ width: 72, height: 108, borderRadius: 6 }}
+          />
+        ) : (
+          <View
+            className="items-center justify-center rounded-md bg-accent-soft"
+            style={{ width: 72, height: 108 }}
+          >
+            <Text className="text-base font-semibold text-accent">{number}</Text>
+          </View>
+        )}
         <View className="flex-1">
           <Text className="text-base font-semibold text-ink">{book.title}</Text>
           <Text className="mt-0.5 text-sm text-muted">{book.author}</Text>
           {book.why ? <Text className="mt-2 text-sm text-ink">{book.why}</Text> : null}
-          {url ? (
-            <Pressable
-              accessibilityRole="link"
-              onPress={() => void Linking.openURL(url).catch(() => {})}
-              className="mt-2 flex-row items-center gap-1.5 self-start"
-            >
-              <Icon name="external-link" size={13} color={colors.accent} />
-              <Text className="text-sm font-semibold text-accent">Get the book</Text>
-            </Pressable>
+          {links.length > 0 ? (
+            <View className="mt-2.5 flex-row flex-wrap gap-2">
+              {links.map((l) => (
+                <Pressable
+                  key={l.field}
+                  accessibilityRole="link"
+                  accessibilityLabel={`Buy ${book.title}: ${l.label}`}
+                  onPress={() => void Linking.openURL(l.url).catch(() => {})}
+                  className="flex-row items-center gap-1.5 rounded-full border border-border px-2.5 py-1 active:bg-sunken web:hover:bg-sunken"
+                >
+                  <Icon name={l.icon} size={13} color={colors.accent} />
+                  <Text className="text-xs font-semibold text-accent">{l.label}</Text>
+                </Pressable>
+              ))}
+            </View>
           ) : null}
         </View>
       </View>
@@ -149,14 +195,17 @@ function ReadingListEditor({
               value={book.why}
               onChangeText={(why) => update(i, { why })}
             />
-            <TextField
-              label="Link (optional)"
-              placeholder="https://"
-              autoCapitalize="none"
-              keyboardType="url"
-              value={book.url ?? ""}
-              onChangeText={(url) => update(i, { url })}
-            />
+            {LINK_INPUTS.map((l) => (
+              <TextField
+                key={l.field}
+                label={l.label}
+                placeholder="https://"
+                autoCapitalize="none"
+                keyboardType="url"
+                value={book[l.field] ?? ""}
+                onChangeText={(value) => update(i, { [l.field]: value })}
+              />
+            ))}
           </Card>
         ))}
         <Button
