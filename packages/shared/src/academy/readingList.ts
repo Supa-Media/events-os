@@ -21,14 +21,14 @@ export const READING_LIST_WHY_MAX = 400;
 
 export const DEFAULT_READING_LIST: ReadingListBook[] = [
   {
-    title: "The E-Myth Revisited",
-    author: "Michael E. Gerber",
-    why: "Build work that runs on a system, not on one person being good at it.",
-  },
-  {
     title: "Beyond the Hammer",
     author: "Brian Gottlieb",
     why: "Grow people who can carry the work: belief, training and management habits.",
+  },
+  {
+    title: "The E-Myth Revisited",
+    author: "Michael E. Gerber",
+    why: "Build work that runs on a system, not on one person being good at it.",
   },
   {
     title: "The Five Dysfunctions of a Team",
