@@ -15,6 +15,7 @@ import {
   ProgressBar,
 } from "../../../components/ui";
 import { LevelChip } from "../../../components/academy/CurriculumRows";
+import { ReadingList } from "../../../components/academy/ReadingList";
 import { colors, spacing } from "../../../lib/theme";
 import {
   ROLE_PATHS,
@@ -43,7 +44,7 @@ function useHubCatalog(): AcademyCatalog {
  * gated; only the quiz-passed "complete" state unlocks sequentially inside a
  * course.
  */
-type AcademyView = "tracks" | "roles";
+type AcademyView = "tracks" | "roles" | "reading";
 type AcademyProgress = FunctionReturnType<typeof api.academy.myProgress>;
 type AcademyChapter =
   | FunctionReturnType<typeof api.academy.chapterProgress>
@@ -111,10 +112,13 @@ export default function AcademyScreen() {
         options={[
           { key: "tracks", icon: "layers", label: "Tracks" },
           { key: "roles", icon: "git-branch", label: "Roles" },
+          { key: "reading", icon: "book-open", label: "Reading" },
         ]}
       />
 
-      {view === "roles" ? (
+      {view === "reading" ? (
+        <ReadingList />
+      ) : view === "roles" ? (
         <RolesView
           passedSlugs={passedSlugs}
           mySeatAssignments={mySeatAssignments}

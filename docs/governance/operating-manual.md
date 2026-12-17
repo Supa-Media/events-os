@@ -224,7 +224,7 @@ A **power** is one named thing a person is allowed to do. The grammar is
 | `hiring.view` | Read the Hiring desk — applications, interview rubrics, trial reviews. Held at a chapter, it reads only applications for that chapter's city plus anyone open to other roles |
 | `hiring.edit` | Run the pipeline: move candidates, file rubric reviews, start an Empowerment Trial |
 | `hiring.approve` | Make the call — place, not-now, or decline a candidate, and send the outcome message |
-| `people.academy.edit` | Edit Academy courses in the app — details, lessons, lesson order, quizzes — and publish the changes to every learner. Every publish is recorded and can be undone |
+| `people.academy.edit` | Edit Academy courses in the app — details, lessons, lesson order, quizzes — and the reading list, and publish the changes to every learner. Every publish is recorded and can be undone |
 | `marketing.site.edit` | Change the public homepage's copy, impact numbers, and Important Links cards — live, with no deploy |
 | `marketing.designs.edit` | Change the brand kit — colors, fonts, and the design library. Everyone may READ it; this changes it |
 | `marketing.blog.edit` | Draft and revise posts for the public blog |

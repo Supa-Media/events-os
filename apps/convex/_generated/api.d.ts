@@ -10,6 +10,7 @@
 
 import type * as academy from "../academy.js";
 import type * as academyEditor from "../academyEditor.js";
+import type * as academyReadingList from "../academyReadingList.js";
 import type * as accessAllowlist from "../accessAllowlist.js";
 import type * as ai from "../ai.js";
 import type * as aiActions from "../aiActions.js";
@@ -434,6 +435,7 @@ import type * as salesDonations from "../salesDonations.js";
 import type * as salesSync from "../salesSync.js";
 import type * as schema_academy from "../schema/academy.js";
 import type * as schema_academyEdits from "../schema/academyEdits.js";
+import type * as schema_academyReadingList from "../schema/academyReadingList.js";
 import type * as schema_accessAllowlist from "../schema/accessAllowlist.js";
 import type * as schema_ai from "../schema/ai.js";
 import type * as schema_backerMilestones from "../schema/backerMilestones.js";
@@ -523,6 +525,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   academy: typeof academy;
   academyEditor: typeof academyEditor;
+  academyReadingList: typeof academyReadingList;
   accessAllowlist: typeof accessAllowlist;
   ai: typeof ai;
   aiActions: typeof aiActions;
@@ -947,6 +950,7 @@ declare const fullApi: ApiFromModules<{
   salesSync: typeof salesSync;
   "schema/academy": typeof schema_academy;
   "schema/academyEdits": typeof schema_academyEdits;
+  "schema/academyReadingList": typeof schema_academyReadingList;
   "schema/accessAllowlist": typeof schema_accessAllowlist;
   "schema/ai": typeof schema_ai;
   "schema/backerMilestones": typeof schema_backerMilestones;
