@@ -495,7 +495,7 @@ export const POWER_DEFS: Record<Power, PowerDef> = {
     action: "edit",
     label: "Edit Academy courses",
     description:
-      "Change a course's details, lessons, lesson order and quizzes, and publish the changes to every learner.",
+      "Change a course's details, lessons, lesson order and quizzes, and the reading list, and publish the changes to every learner.",
   },
 
 

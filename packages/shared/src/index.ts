@@ -2207,6 +2207,8 @@ export * from "./academy";
 // because they import it — re-exporting would make the import circular.
 export * from "./academy/catalog";
 export * from "./academy/courseEdit";
+// The Academy reading list (edited in-app; defaults here).
+export * from "./academy/readingList";
 
 // ── Academy role paths (seat/event-hat → ordered course playlist) ─────────────
 export * from "./academyPaths";

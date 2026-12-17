@@ -168,6 +168,7 @@ import {
   academyCourseEdits,
   academyCourseVersions,
 } from "./schema/academyEdits";
+import { academyReadingList } from "./schema/academyReadingList";
 import { schemaMigrations } from "./schema/migrations";
 import { integrationSettings } from "./schema/integrationSettings";
 import { mailchimpMembers, mailchimpSyncRuns } from "./schema/mailchimp";
@@ -667,6 +668,8 @@ const schema = defineSchema({
   academyCourseEdits,
   academyCourseDrafts,
   academyCourseVersions,
+  // The Academy reading list (one row once edited in the app).
+  academyReadingList,
 
   // Migration ledger (which data migrations have run on this deployment).
   schemaMigrations,
