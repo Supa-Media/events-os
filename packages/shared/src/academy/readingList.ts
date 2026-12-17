@@ -34,14 +34,16 @@ type LinkField = (typeof READING_LIST_LINK_FIELDS)[number];
 export const READING_LIST_MAX_BOOKS = 40;
 export const READING_LIST_WHY_MAX = 400;
 
-/** A default book from its print ISBN: the physical book and its cover come
- *  from Bookshop.org (which supports independent bookstores); the ebook and
- *  audiobook links are Apple Books pages, checked by hand on 2026-12-17. */
+/** A default book. The cover comes from Bookshop.org's image CDN by print
+ *  ISBN. Buy links (Dev2's choice, 2026-12-17): the physical book on Amazon
+ *  (its ISBN-10 page, or an ISBN search where there is no ISBN-10), the
+ *  Kindle store searched for the title, and the book's Audible page. */
 function book(b: {
   title: string;
   author: string;
   why: string;
   isbn: string;
+  printUrl: string;
   ebookUrl: string;
   audioUrl: string;
 }): ReadingListBook {
@@ -50,7 +52,7 @@ function book(b: {
     author: b.author,
     why: b.why,
     coverUrl: `https://images-us.bookshop.org/ingram/${b.isbn}.jpg?height=500&v=v2`,
-    printUrl: `https://bookshop.org/book/${b.isbn}`,
+    printUrl: b.printUrl,
     ebookUrl: b.ebookUrl,
     audioUrl: b.audioUrl,
   };
@@ -62,48 +64,63 @@ export const DEFAULT_READING_LIST: ReadingListBook[] = [
     author: "Brian Gottlieb",
     why: "Grow people who can carry the work: belief, training and management habits.",
     isbn: "9798887504315",
-    ebookUrl: "https://books.apple.com/us/book/beyond-the-hammer/id6761171746",
-    audioUrl: "https://books.apple.com/us/audiobook/beyond-the-hammer-a-fresh-approach-to/id1767681438",
+    printUrl: "https://www.amazon.com/s?k=9798887504315&i=stripbooks",
+    ebookUrl: "https://www.amazon.com/s?k=Beyond+the+Hammer+Brian+Gottlieb&i=digital-text",
+    audioUrl: "https://www.audible.com/pd/Beyond-the-Hammer-Audiobook/B0DGLZ4RPX",
   }),
   book({
     title: "The E-Myth Revisited",
     author: "Michael E. Gerber",
     why: "Build work that runs on a system, not on one person being good at it.",
     isbn: "9780887307287",
-    ebookUrl: "https://books.apple.com/us/book/the-e-myth-revisited/id363686639",
-    audioUrl: "https://books.apple.com/us/audiobook/the-e-myth-revisited/id1441492491",
+    printUrl: "https://www.amazon.com/dp/0887307280",
+    ebookUrl: "https://www.amazon.com/s?k=The+E-Myth+Revisited+Michael+E.+Gerber&i=digital-text",
+    audioUrl: "https://www.audible.com/pd/The-E-Myth-Revisited-Audiobook/B002V1LGZE",
   }),
   book({
     title: "The Five Dysfunctions of a Team",
     author: "Patrick Lencioni",
     why: "Trust, honest disagreement, commitment and accountability, in that order.",
     isbn: "9780787960759",
-    ebookUrl: "https://books.apple.com/us/book/the-five-dysfunctions-of-a-team/id381151777",
-    audioUrl: "https://books.apple.com/us/audiobook/the-five-dysfunctions-of-a-team/id1418844786",
+    printUrl: "https://www.amazon.com/dp/0787960756",
+    ebookUrl: "https://www.amazon.com/s?k=The+Five+Dysfunctions+of+a+Team+Patrick+Lencioni&i=digital-text",
+    audioUrl: "https://www.audible.com/pd/The-Five-Dysfunctions-of-a-Team-Audiobook/B002V08E64",
   }),
   book({
     title: "Buy Back Your Time",
     author: "Dan Martell",
     why: "Hand off recurring work with its context, and choose what the freed time is for.",
     isbn: "9780593422977",
-    ebookUrl: "https://books.apple.com/us/book/buy-back-your-time/id1619720614",
-    audioUrl: "https://books.apple.com/us/audiobook/buy-back-your-time-get-unstuck-reclaim-your-freedom/id1619914978",
+    printUrl: "https://www.amazon.com/dp/059342297X",
+    ebookUrl: "https://www.amazon.com/s?k=Buy+Back+Your+Time+Dan+Martell&i=digital-text",
+    audioUrl: "https://www.audible.com/pd/Buy-Back-Your-Time-Audiobook/B09YMMFV2G",
   }),
   book({
     title: "The Lean Startup",
     author: "Eric Ries",
     why: "Test the riskiest idea small before putting the whole team behind it.",
     isbn: "9780307887894",
-    ebookUrl: "https://books.apple.com/us/book/the-lean-startup/id422540072",
-    audioUrl: "https://books.apple.com/us/audiobook/the-lean-startup-how-todays-entrepreneurs-use/id1417831445",
+    printUrl: "https://www.amazon.com/dp/0307887898",
+    ebookUrl: "https://www.amazon.com/s?k=The+Lean+Startup+Eric+Ries&i=digital-text",
+    audioUrl: "https://www.audible.com/pd/The-Lean-Startup-Audiobook/B005LXV0HI",
   }),
   book({
     title: "Building a Second Brain",
     author: "Tiago Forte",
     why: "Write things down where the team can find them, so nobody rediscovers them.",
     isbn: "9781982167387",
-    ebookUrl: "https://books.apple.com/us/book/building-a-second-brain/id1595609628",
-    audioUrl: "https://books.apple.com/us/audiobook/building-a-second-brain-unabridged/id1595519357",
+    printUrl: "https://www.amazon.com/dp/1982167386",
+    ebookUrl: "https://www.amazon.com/s?k=Building+a+Second+Brain+Tiago+Forte&i=digital-text",
+    audioUrl: "https://www.audible.com/pd/Building-a-Second-Brain-Audiobook/B09MGHPVP4",
+  }),
+  book({
+    title: "The 21 Irrefutable Laws of Leadership",
+    author: "John C. Maxwell",
+    why: "Leadership is influence, and these are the laws that decide how far it reaches.",
+    isbn: "9781400236169",
+    printUrl: "https://www.amazon.com/dp/1400236169",
+    ebookUrl: "https://www.amazon.com/s?k=The+21+Irrefutable+Laws+of+Leadership+John+C.+Maxwell&i=digital-text",
+    audioUrl: "https://www.audible.com/pd/The-21-Irrefutable-Laws-of-Leadership-25th-Anniversary-Audiobook/B09MGC94DG",
   }),
 ];
 
