@@ -871,6 +871,7 @@ describe("the chase email itself", () => {
       expect(sent.map((m) => m.to)).toEqual(["ada@publicworship.life"]);
 
       // The tenth: Ada is reminded and the chaser is told.
+      sent.length = 0;
       await t.action(internal.chaseFollowUps.sendDaily, {});
       expect(sent.map((m) => m.to).sort()).toEqual(
         ["ada@publicworship.life", s.email].sort(),
