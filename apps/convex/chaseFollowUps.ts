@@ -17,7 +17,8 @@
  *
  * TELLING THE CHASER. Founder, 2026-11-05: "notify me of anyone who hasn't
  * coded their charges with five days of daily reminders and I'll send them a
- * message personally". After a charge's `ESCALATE_AFTER_REMINDERS`th
+ * message personally". Raised to ten reminders on 2026-12-21, also the
+ * founder's call. After a charge's `ESCALATE_AFTER_REMINDERS`th
  * follow-up, whoever chased it gets one email naming the person and the
  * charges. A new chase resets the count.
  *
@@ -78,7 +79,7 @@ const FOLLOW_UP_SCAN_LIMIT = 2000;
 /** How long a finished chase stays visible as "Done" in the Book. */
 export const DONE_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 /** Follow-ups after which the chaser is told the person still hasn't coded. */
-export const ESCALATE_AFTER_REMINDERS = 5;
+export const ESCALATE_AFTER_REMINDERS = 10;
 
 const isChaseReason = (r: string): r is ChaseReason =>
   (CHASE_REASONS as readonly string[]).includes(r);
@@ -161,7 +162,7 @@ const followUpTargetValidator = v.object({
   note: v.union(v.string(), v.null()),
   rowIds: v.array(v.id("codingChaseFollowUps")),
   /** Per row: follow-ups so far, whether the chaser was already told, and the
-   *  chaser's email, for the five-reminder escalation. */
+   *  chaser's email, for the `ESCALATE_AFTER_REMINDERS` escalation. */
   rows: v.array(
     v.object({
       id: v.id("codingChaseFollowUps"),
@@ -344,7 +345,7 @@ export const sendDaily = internalAction({
       remindedIds.push(...t.rowIds);
       reminded++;
 
-      // FIVE REMINDERS AND STILL OPEN: tell whoever chased, once per chase.
+      // `ESCALATE_AFTER_REMINDERS` REMINDERS AND STILL OPEN: tell whoever chased, once per chase.
       for (const r of t.rows) {
         if (r.escalated || r.reminderCount + 1 < ESCALATE_AFTER_REMINDERS) continue;
         if (!r.chaserEmail) continue;

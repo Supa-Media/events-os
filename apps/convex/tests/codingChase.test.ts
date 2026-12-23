@@ -835,7 +835,7 @@ describe("the chase email itself", () => {
     expect(chasedSameDay(Date.UTC(2026, 10, 7, 21, 28), run7pm)).toBe(true);
   });
 
-  test("after five follow-ups the chaser is told, once", async () => {
+  test("after ten follow-ups the chaser is told, once", async () => {
     const prevResendKey = process.env.RESEND_API_KEY;
     process.env.RESEND_API_KEY = "resend_test_key";
     try {
@@ -856,26 +856,30 @@ describe("the chase email itself", () => {
       }) as unknown as typeof fetch;
 
       await s.as.action(api.cards.sendCodingChase, {});
-      // Four follow-ups already went out.
+      // Eight follow-ups already went out.
       await run(t, async (ctx) => {
         const row = await ctx.db.query("codingChaseFollowUps").first();
         await ctx.db.patch(row!._id, {
-          chasedAt: Date.now() - 6 * DAY_MS,
-          reminderCount: 4,
+          chasedAt: Date.now() - 9 * DAY_MS,
+          reminderCount: 8,
         });
       });
       sent.length = 0;
 
-      // The fifth: Ada is reminded and the chaser is told.
+      // The ninth: Ada is reminded, the chaser not told yet.
+      await t.action(internal.chaseFollowUps.sendDaily, {});
+      expect(sent.map((m) => m.to)).toEqual(["ada@publicworship.life"]);
+
+      // The tenth: Ada is reminded and the chaser is told.
       await t.action(internal.chaseFollowUps.sendDaily, {});
       expect(sent.map((m) => m.to).sort()).toEqual(
         ["ada@publicworship.life", s.email].sort(),
       );
       expect(sent.find((m) => m.to === s.email)!.subject).toContain(
-        "Ada still hasn't coded",
+        "Ada still hasn't coded after 10 reminders",
       );
 
-      // The sixth: Ada still reminded, the chaser not told again.
+      // The eleventh: Ada still reminded, the chaser not told again.
       sent.length = 0;
       await t.action(internal.chaseFollowUps.sendDaily, {});
       expect(sent.map((m) => m.to)).toEqual(["ada@publicworship.life"]);
